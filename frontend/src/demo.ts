@@ -39,7 +39,7 @@ function check(p: Patient, d: Drug): { blocked?: string; warns: string[] } {
   return { warns };
 }
 
-const has = (s: string, ...w: string[]) => w.some((x) => s.toLowerCase().includes(x));
+const has = (s: string, ...w: string[]) => w.some((x) => s.toLowerCase().includes(x.toLowerCase()));
 
 function analyze(pid: number, complaint: string, qa: { question: string; answer: string }[]) {
   const p = patients.find((x) => x.id === pid)!;
