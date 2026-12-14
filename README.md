@@ -23,14 +23,14 @@ docker compose up -d --build
 ```
 
 - App: http://localhost:5173
-- API docs: http://localhost:8000/docs
+- API docs: http://localhost:8001/docs
 
 `.env` needs: the database login, the Azure OpenAI endpoint/key/deployment, the Groq key, `SIGNING_SECRET` and `JWT_SECRET` (generate each with `openssl rand -hex 32`), the doctor allowlist and the Google OAuth client. `.env` is git-ignored. **Never commit it.**
 
 ### Doctor login (Google)
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an **OAuth client ID** of type *Web application*.
-2. Add this **Authorized redirect URI**: `http://localhost:8000/api/auth/google/callback`
+2. Add this **Authorized redirect URI**: `http://localhost:8001/api/auth/google/callback`
 3. Put the client ID and secret in `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
 4. Put the doctors' Gmail addresses in `ALLOWED_DOCTOR_EMAILS` (comma-separated). **Only these accounts can sign in.** Everyone else is refused, even with a valid Google account.
 5. On first login a doctor fills in a profile (name, registration number, clinic). It is printed on every prescription they sign.

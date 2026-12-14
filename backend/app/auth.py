@@ -56,7 +56,7 @@ def _set_session(resp, doctor_id: int) -> None:
                     max_age=SESSION_HOURS * 3600, path="/")
 
 
-def _doctor_from_cookie(session: str | None, db: Session) -> Doctor | None:
+def doctor_from_cookie(session: str | None, db: Session) -> Doctor | None:
     if not session:
         return None
     try:
@@ -68,11 +68,11 @@ def _doctor_from_cookie(session: str | None, db: Session) -> Doctor | None:
 
 
 def optional_doctor(session: str | None = Cookie(default=None), db: Session = Depends(get_db)) -> Doctor | None:
-    return _doctor_from_cookie(session, db)
+    return doctor_from_cookie(session, db)
 
 
 def current_doctor(session: str | None = Cookie(default=None), db: Session = Depends(get_db)) -> Doctor:
-    doctor = _doctor_from_cookie(session, db)
+    doctor = doctor_from_cookie(session, db)
     if not doctor:
         raise HTTPException(401, "Not signed in")
     return doctor

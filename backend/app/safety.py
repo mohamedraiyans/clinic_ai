@@ -18,3 +18,8 @@ def check(med: Medicine, patient: Patient) -> list[dict]:
         if other.lower() in current:
             out.append({"severity": "warn", "message": f"Interaction with current medicine: {other}"})
     return out
+
+
+def is_blocked(warnings: list[dict]) -> bool:
+    """True if any warning stops the medicine from being prescribed to this patient."""
+    return any(w["severity"] == "block" for w in warnings)

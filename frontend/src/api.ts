@@ -36,6 +36,7 @@ function errorText(detail: unknown, fallback: string): string {
 }
 
 async function req<T>(url: string, method = "GET", body?: unknown): Promise<T> {
+  if (import.meta.env.VITE_DEMO) return (await import("./demo")).demoReq(url, method, body);
   const r = await fetch(url, {
     method,
     headers: body ? { "Content-Type": "application/json" } : undefined,

@@ -16,7 +16,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8001}:8000"
     volumes:
       - ./backend/app:/code/app
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -26,7 +26,7 @@ services:
     depends_on:
       - api
     ports:
-      - "5173:5173"
+      - "${WEB_PORT:-5173}:5173"
     volumes:
       - ./frontend/src:/app/src
 
