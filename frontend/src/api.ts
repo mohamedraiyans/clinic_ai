@@ -14,6 +14,12 @@ export interface Medicine {
   name: string; dose: string; frequency: string; duration: string;
   instructions?: string; for_condition?: string; warnings?: Warning[];
 }
+export interface Drug {
+  id: number; name: string; drug_class: string; typical_dose: string; allergy_class: string;
+  interacts_with: string[]; pregnancy_safe: boolean; min_age: number;
+}
+export type DrugInput = Omit<Drug, "id">;
+export interface FormularyItem { name: string; typical_dose: string; blocked: boolean; warnings: Warning[] }
 export interface QA { question: string; answer: string }
 export interface AnalyzeResult {
   status: "needs_info" | "ready"; questions: string[]; assessments: Assessment[];
@@ -56,6 +62,12 @@ export const logout = () => req<{ ok: boolean }>("/api/auth/logout", "POST");
 export const getPatients = () => req<Patient[]>("/api/patients");
 export const createPatient = (p: PatientInput) => req<Patient>("/api/patients", "POST", p);
 export const updatePatient = (id: number, p: PatientInput) => req<Patient>(`/api/patients/${id}`, "PUT", p);
+export const deletePatient = (id: number) => req<{ ok: boolean }>(`/api/patients/${id}`, "DELETE");
+export const getMedicines = () => req<Drug[]>("/api/medicines");
+export const createMedicine = (m: DrugInput) => req<Drug>("/api/medicines", "POST", m);
+export const updateMedicine = (id: number, m: DrugInput) => req<Drug>(`/api/medicines/${id}`, "PUT", m);
+export const deleteMedicine = (id: number) => req<{ ok: boolean }>(`/api/medicines/${id}`, "DELETE");
+export const getFormulary = (id: number) => req<FormularyItem[]>(`/api/patients/${id}/formulary`);
 export const getHistory = (id: number) => req<Visit[]>(`/api/patients/${id}/history`);
 
 export interface AgentStep { tool: string; args: Record<string, unknown>; result: Record<string, unknown> }

@@ -14,7 +14,7 @@ const patients: Patient[] = [
 let nextId = 5;
 const visits: Record<number, Visit[]> = {};
 
-interface Drug { name: string; cls: string; allergy: string; interacts: string[]; pregOk: boolean; minAge: number; dose: string; freq: string; dur: string; note: string }
+interface Drug { name: string; cls: string; allergy: string; interacts: string[]; pregOk: boolean; minAge: number; dose: string; freq: string; dur: string; note: string; id?: number; typical?: string; archived?: boolean }
 const D = (name: string, cls: string, allergy: string, interacts: string[], pregOk: boolean, minAge: number, dose: string, freq: string, dur: string, note: string): Drug =>
   ({ name, cls, allergy, interacts, pregOk, minAge, dose, freq, dur, note });
 const F: Record<string, Drug> = {
@@ -27,6 +27,14 @@ const F: Record<string, Drug> = {
   ors: D("Oral Rehydration Salts", "rehydration", "", [], true, 0, "1 sachet in 1 L water", "sip after each loose stool", "2 days", ""),
   ondansetron: D("Ondansetron", "antiemetic", "", [], true, 2, "4 mg", "every 8 hours", "2 days", ""),
 };
+
+Object.values(F).forEach((d, i) => { d.id = i + 1; });
+const active = () => Object.values(F).filter((d) => !d.archived);
+const typical = (d: Drug) => d.typical ?? `${d.dose}, ${d.freq}`;
+const drugOut = (d: Drug) => ({ id: d.id, name: d.name, drug_class: d.cls, typical_dose: typical(d),
+  allergy_class: d.allergy, interacts_with: d.interacts, pregnancy_safe: d.pregOk, min_age: d.minAge });
+const drugFields = (b: any) => ({ cls: b.drug_class, typical: b.typical_dose, allergy: b.allergy_class.trim().toLowerCase(),
+  interacts: b.interacts_with.map((x: string) => x.toLowerCase()), pregOk: b.pregnancy_safe, minAge: b.min_age });
 
 function check(p: Patient, d: Drug): { blocked?: string; warns: string[] } {
   const allergy = p.allergies.map((a) => a.toLowerCase());
@@ -67,7 +75,7 @@ function analyze(pid: number, complaint: string, qa: { question: string; answer:
     : kind === "resp" ? [F.amoxicillin, F.guaifenesin, F.paracetamol]
       : [F.ibuprofen, F.paracetamol];
   const medicines: Medicine[] = []; const removed: { name: string; reason: string }[] = [];
-  for (const d of picks) {
+  for (const d of picks.filter((x) => !x.archived)) {
     const c = check(p, d);
     if (c.blocked) { removed.push({ name: d.name, reason: c.blocked }); continue; }
     medicines.push({ name: d.name, dose: d.dose, frequency: d.freq, duration: d.dur, instructions: d.note,
@@ -83,7 +91,7 @@ function agent(pid: number, q: string) {
   const steps: { tool: string; args: Record<string, unknown>; result: Record<string, unknown> }[] = [
     { tool: "get_patient_summary", args: {}, result: { age: p.age, allergies: p.allergies } }];
   let answer: string;
-  const named = Object.values(F).find((d) => has(q, d.name.split(" ")[0]));
+  const named = active().find((d) => has(q, d.name.split(" ")[0]));
   if (named) {
     const c = check(p, named);
     steps.push({ tool: "check_medicine_safety", args: { medicine_name: named.name }, result: { found: true, blocked: !!c.blocked, warnings: c.warns } });
@@ -96,7 +104,7 @@ function agent(pid: number, q: string) {
     answer = n ? `This patient has ${n} signed visit(s) in this demo session.` : "No signed visits yet for this patient.";
   } else {
     steps.push({ tool: "list_safe_medicines", args: {}, result: { count: 6 } });
-    const ok = Object.values(F).filter((d) => !check(p, d).blocked).map((d) => d.name);
+    const ok = active().filter((d) => !check(p, d).blocked).map((d) => d.name);
     answer = `Medicines the rules do not block for this patient: ${ok.join(", ")}. The assistant only reads data; the doctor decides.`;
   }
   return { answer, steps, provider: "demo (scripted)", stopped: false };
@@ -125,6 +133,34 @@ export async function demoReq(url: string, method: string, body: any): Promise<a
   if (url === "/api/patients" && method === "POST") { const p = { id: nextId++, ...body }; patients.push(p); return p; }
   if ((m = url.match(/^\/api\/patients\/(\d+)$/))) { const i = patients.findIndex((x) => x.id === +m![1]); patients[i] = { id: +m[1], ...body }; return patients[i]; }
   if ((m = url.match(/^\/api\/patients\/(\d+)\/history$/))) return visits[+m[1]] ?? [];
+  if ((m = url.match(/^\/api\/patients\/(\d+)\/formulary$/))) {
+    const p = patients.find((x) => x.id === +m![1])!;
+    return active().sort((a, b) => a.name.localeCompare(b.name)).map((d) => {
+      const c = check(p, d);
+      return { name: d.name, typical_dose: typical(d), blocked: !!c.blocked,
+        warnings: c.blocked ? [{ severity: "block", message: c.blocked }] : c.warns.map((w) => ({ severity: "warn", message: w })) };
+    });
+  }
+  if (url === "/api/medicines" && method === "GET") return active().sort((a, b) => a.name.localeCompare(b.name)).map(drugOut);
+  if (url === "/api/medicines" && method === "POST") {
+    const old = Object.values(F).find((d) => d.name.toLowerCase() === body.name.trim().toLowerCase());
+    if (old && !old.archived) throw new Error(`${old.name} is already in the formulary`);
+    const d: Drug = old ?? { name: "", cls: "", allergy: "", interacts: [], pregOk: false, minAge: 0, dose: "", freq: "", dur: "", note: "", id: Object.keys(F).length + 1 };
+    Object.assign(d, drugFields(body), { name: body.name.trim(), archived: false });
+    if (!old) F["added" + d.id] = d;
+    return drugOut(d);
+  }
+  if ((m = url.match(/^\/api\/medicines\/(\d+)$/))) {
+    const d = active().find((x) => x.id === +m![1]);
+    if (!d) throw new Error("Medicine not found");
+    if (method === "DELETE") { d.archived = true; return { ok: true }; }
+    Object.assign(d, drugFields(body));
+    return drugOut(d);
+  }
+  if (method === "DELETE" && (m = url.match(/^\/api\/patients\/(\d+)$/))) {
+    patients.splice(patients.findIndex((x) => x.id === +m![1]), 1);
+    return { ok: true };
+  }
   if (url === "/api/analyze") return analyze(body.patient_id, body.complaint, body.qa);
   if (url === "/api/agent/ask") return agent(body.patient_id, body.question);
   if (url === "/api/prescriptions") {

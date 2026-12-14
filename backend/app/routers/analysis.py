@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .. import agent, ai, safety
 from ..auth import current_doctor
 from ..db import get_db
-from ..models import AuditLog, Doctor, Medicine, Patient
+from ..models import AuditLog, Doctor, Medicine, Patient, active_medicines
 from ..schemas import AnalyzeIn, AskIn
 from .patients import get_patient_or_404, patient_dict, recent_visits
 
@@ -53,7 +53,7 @@ def _screen_medicines(suggested: list[dict], formulary: dict[str, Medicine], pat
 @router.post("/analyze")
 def analyze(body: AnalyzeIn, db: Session = Depends(get_db), doctor: Doctor = Depends(current_doctor)):
     patient = get_patient_or_404(db, body.patient_id)
-    formulary = {m.name.lower(): m for m in db.query(Medicine)}
+    formulary = {m.name.lower(): m for m in active_medicines(db)}
     formulary_for_model = [{"name": m.name, "class": m.drug_class, "typical_dose": m.typical_dose}
                            for m in formulary.values()]
     try:

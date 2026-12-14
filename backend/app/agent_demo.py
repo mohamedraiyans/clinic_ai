@@ -14,7 +14,7 @@ import sys
 
 from . import agent
 from .db import SessionLocal
-from .models import Patient
+from .models import Patient, active_patient
 
 
 def _short(value, limit=150) -> str:
@@ -43,13 +43,13 @@ def main(argv=None) -> int:
 
     with SessionLocal() as db:
         if args.list:
-            for p in db.query(Patient).order_by(Patient.id):
+            for p in db.query(Patient).filter(Patient.archived_at.is_(None)).order_by(Patient.id):
                 print(f"{p.id}: {p.name} ({p.age}y, {p.sex})")
             return 0
         if args.patient is None:
             print("Choose a patient with --patient ID (see --list).", file=sys.stderr)
             return 2
-        patient = db.get(Patient, args.patient)
+        patient = active_patient(db, args.patient)
         if patient is None:
             print(f"No patient with id {args.patient}.", file=sys.stderr)
             return 2

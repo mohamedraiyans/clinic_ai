@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from . import ai, safety
-from .models import AuditLog, Medicine, Patient, Prescription
+from .models import AuditLog, Medicine, Patient, Prescription, active_medicines
 
 MAX_STEPS = 6            # rounds of "model asks for tools"; stops runaway loops
 MAX_CALLS_PER_STEP = 4   # tools the model may request in one round
@@ -110,7 +110,7 @@ class ClinicTools:
                             "medicines": [i["name"] for i in r.items]} for r in rows]}
 
     def _formulary(self) -> dict[str, Medicine]:
-        return {m.name.lower(): m for m in self.db.query(Medicine)}
+        return {m.name.lower(): m for m in active_medicines(self.db)}
 
     def check_medicine_safety(self, medicine_name: str) -> dict:
         if not isinstance(medicine_name, str) or not medicine_name.strip():

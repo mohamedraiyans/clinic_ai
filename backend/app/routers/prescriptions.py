@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import auth, pdf, safety, signing
 from ..auth import current_doctor
 from ..db import get_db
-from ..models import AuditLog, Doctor, Medicine, Patient, Prescription
+from ..models import AuditLog, Doctor, Patient, Prescription, active_medicines
 from ..schemas import RxIn
 from .patients import get_patient_or_404, pdf_url
 
@@ -20,7 +20,7 @@ ITEM_FIELDS = ("name", "dose", "frequency", "duration", "instructions")
 
 def _validated_items(raw_items: list[dict], patient, db: Session) -> list[dict]:
     """Re-check every medicine server side: the doctor's edits are not trusted either."""
-    formulary = {m.name.lower(): m for m in db.query(Medicine)}
+    formulary = {m.name.lower(): m for m in active_medicines(db)}
     items = []
     for raw in raw_items:
         med = formulary.get(str(raw.get("name", "")).lower())
@@ -28,6 +28,8 @@ def _validated_items(raw_items: list[dict], patient, db: Session) -> list[dict]:
             raise HTTPException(400, f"{raw.get('name')} is not in the formulary")
         if safety.is_blocked(safety.check(med, patient)):
             raise HTTPException(400, f"{med.name} fails safety checks for this patient")
+        if not all(str(raw.get(f) or "").strip() for f in ("dose", "frequency", "duration")):
+            raise HTTPException(400, f"{med.name} needs a dose, frequency and duration")
         items.append({field: raw.get(field, "") for field in ITEM_FIELDS})
     return items
 

@@ -20,7 +20,7 @@ from mcp.client.stdio import stdio_client
 
 from . import agent
 from .db import SessionLocal
-from .models import Patient
+from .models import Patient, active_patient
 
 
 @asynccontextmanager
@@ -99,7 +99,7 @@ def main(argv=None) -> int:
     parser.add_argument("--provider", choices=["groq", "azure"], default="groq")
     args = parser.parse_args(argv)
     with SessionLocal() as db:
-        if db.get(Patient, args.patient) is None:
+        if active_patient(db, args.patient) is None:
             print(f"No patient with id {args.patient}.", file=sys.stderr)
             return 2
     return anyio.run(run, args)

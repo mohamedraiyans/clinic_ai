@@ -42,6 +42,43 @@ class PatientIn(BaseModel):
         return self
 
 
+class MedicineIn(BaseModel):
+    """A formulary entry. The safety checks read these fields, so none of the risky ones has a default."""
+
+    name: str = Field(min_length=1, max_length=120)
+    drug_class: str = Field(min_length=1, max_length=60)
+    typical_dose: str = Field(min_length=1, max_length=200)
+    allergy_class: str = Field(default="", max_length=60)
+    interacts_with: list[str] = []
+    pregnancy_safe: bool
+    min_age: int = Field(ge=0, le=130)
+
+    @field_validator("name", "drug_class", "typical_dose")
+    @classmethod
+    def _required(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("is required")
+        return v
+
+    @field_validator("allergy_class")
+    @classmethod
+    def _allergy(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("interacts_with")
+    @classmethod
+    def _interactions(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for item in v:
+            item = item.strip().lower()[:100]
+            if item and item not in out:
+                out.append(item)
+        if len(out) > 50:
+            raise ValueError("too many entries")
+        return out
+
+
 class AnalyzeIn(BaseModel):
     patient_id: int
     complaint: str

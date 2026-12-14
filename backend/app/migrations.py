@@ -18,6 +18,9 @@ MIGRATIONS: tuple[str, ...] = (
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_by INTEGER",
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now()",
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ",
+    # delete = archive, for patients and formulary medicines
+    "ALTER TABLE patients ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ",
+    "ALTER TABLE medicines ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ",
 )
 
 

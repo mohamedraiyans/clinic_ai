@@ -25,7 +25,7 @@ from mcp.types import ToolAnnotations
 
 from .agent import TOOLS, ClinicTools
 from .db import SessionLocal
-from .models import AuditLog, Patient
+from .models import AuditLog, active_patient
 
 # mcp/pydantic-settings noise on stderr; it does not affect the server
 warnings.filterwarnings("ignore", message=".*Field 'lifespan'.*")
@@ -46,7 +46,7 @@ def _description(name: str) -> str:
 def build_server(patient_id: int, session_factory=SessionLocal) -> FastMCP:
     """Create the server for one patient. Raises LookupError if that patient does not exist."""
     with session_factory() as db:
-        if db.get(Patient, patient_id) is None:
+        if active_patient(db, patient_id) is None:
             raise LookupError(f"No patient with id {patient_id}")
 
     server = FastMCP("clinic-ai", instructions=SERVER_INSTRUCTIONS, log_level="WARNING")
@@ -54,7 +54,7 @@ def build_server(patient_id: int, session_factory=SessionLocal) -> FastMCP:
     def call(tool: str, args: dict) -> dict:
         """Run one tool with a fresh session, validated by ClinicTools, and audit it."""
         with session_factory() as db:
-            patient = db.get(Patient, patient_id)
+            patient = active_patient(db, patient_id)
             if patient is None:  # deleted while the server was running
                 return {"error": "The selected patient no longer exists"}
             output = ClinicTools(db, patient).run(tool, args)

@@ -1,9 +1,10 @@
 import logo from "./assets/logo-symbol.svg";
 import { useEffect, useState } from "react";
 import * as api from "./api";
-import type { AnalyzeResult, Doctor, Medicine, Patient, QA, Visit } from "./api";
+import type { AnalyzeResult, Doctor, FormularyItem, Medicine, Patient, QA, Visit } from "./api";
 import AskPanel from "./AskPanel";
 import Login from "./Login";
+import MedicinesManager from "./MedicinesManager";
 import PatientForm from "./PatientForm";
 import ProfileForm from "./ProfileForm";
 
@@ -26,12 +27,13 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
   const [answers, setAnswers] = useState<string[]>([]);
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [items, setItems] = useState<Medicine[]>([]);
+  const [formulary, setFormulary] = useState<FormularyItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pdfUrl, setPdfUrl] = useState("");
   const [visits, setVisits] = useState<Visit[]>([]);
   const [search, setSearch] = useState("");
-  const [form, setForm] = useState<"none" | "add" | "edit" | "profile">("none");
+  const [form, setForm] = useState<"none" | "add" | "edit" | "profile" | "medicines">("none");
 
   const fail = (e: unknown) => (e instanceof api.AuthError ? onAuthLost() : setError((e as Error).message));
 
@@ -58,6 +60,20 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
     run([...qa, ...result.questions.map((q, i) => ({ question: q, answer: answers[i] || "(not available)" }))]);
   };
 
+  // Fetched per patient and per draft, so verdicts always match the current allergies and medicines.
+  useEffect(() => {
+    setFormulary([]);
+    if (patient && result?.status === "ready") api.getFormulary(patient.id).then(setFormulary).catch(fail);
+  }, [patient?.id, result]);
+
+  const addItem = (name: string) => {
+    const f = formulary.find((x) => x.name === name);
+    if (!f || f.blocked) return;
+    setItems([...items, { name: f.name, dose: "", frequency: "", duration: "", instructions: "", warnings: f.warnings }]);
+  };
+
+  const incomplete = items.some((m) => !m.dose.trim() || !m.frequency.trim() || !m.duration.trim());
+
   const editItem = (i: number, k: keyof Medicine, v: string) =>
     setItems(items.map((it, j) => (j === i ? { ...it, [k]: v } : it)));
 
@@ -81,6 +97,16 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
     setForm("none");
   };
 
+  const removePatient = async () => {
+    if (!patient) return;
+    if (!window.confirm(`Delete ${patient.name}? They are removed from the list. Signed prescriptions are kept.`)) return;
+    try {
+      await api.deletePatient(patient.id);
+      setPatients((prev) => prev.filter((x) => x.id !== patient.id));
+      setPatient(null); setComplaint(""); reset();
+    } catch (e) { fail(e); }
+  };
+
   const shown = patients.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
 
   return (
@@ -95,6 +121,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         </div>
         <div className="me-actions">
           <button className="link plain" onClick={() => setForm("profile")}>Profile</button>
+          <button className="link plain" onClick={() => setForm("medicines")}>Medicines</button>
           <button className="link plain" onClick={onLogout}>Sign out</button>
         </div>
         <h2>Patients</h2>
@@ -117,7 +144,10 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
             <section className="card">
               <div className="row">
                 <span><b>{patient.name}</b> · {patient.age}y · {patient.weight_kg} kg</span>
-                <button className="link plain" onClick={() => setForm("edit")}>Edit patient</button>
+                <span>
+                  <button className="link plain" onClick={() => setForm("edit")}>Edit patient</button>{" "}
+                  <button className="link" onClick={removePatient}>Delete</button>
+                </span>
               </div>
               <div className="tags">
                 <span className="tag red">Allergies: {patient.allergies.join(", ") || "none"}</span>
@@ -191,6 +221,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
                       <div className="row"><b>{m.name}</b>
                         <button className="link" disabled={!!pdfUrl} onClick={() => setItems(items.filter((_, j) => j !== i))}>remove</button></div>
                       {m.for_condition && <small>for {m.for_condition}</small>}
+                      {!m.for_condition && <small className="muted">Typical: {formulary.find((f) => f.name === m.name)?.typical_dose}</small>}
                       {m.warnings?.map((w, k) => <div key={k} className="warn">⚠ {w.message}</div>)}
                       <div className="grid">
                         <textarea rows={2} value={m.dose} onChange={(e) => editItem(i, "dose", e.target.value)} placeholder="dose" />
@@ -203,7 +234,19 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
                   {result.removed.map((r, i) => (
                     <div key={i} className="removed">Blocked: {r.name}. {r.reason}</div>
                   ))}
-                  <button className="primary" disabled={busy || items.length === 0 || !!pdfUrl} onClick={approve}>
+                  <select className="add-med" value="" disabled={!!pdfUrl} aria-label="Add medicine"
+                    onChange={(e) => addItem(e.target.value)}>
+                    <option value="">+ Add medicine from the clinic formulary…</option>
+                    {formulary.filter((f) => !items.some((m) => m.name === f.name)).map((f) => (
+                      <option key={f.name} value={f.name} disabled={f.blocked}>
+                        {f.name}
+                        {f.blocked ? ` (blocked: ${f.warnings.filter((w) => w.severity === "block").map((w) => w.message).join("; ")})`
+                          : f.warnings.length ? " (⚠ has a warning)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {incomplete && <div className="warn">Fill in dose, frequency and duration for every medicine before signing.</div>}
+                  <button className="primary" disabled={busy || items.length === 0 || incomplete || !!pdfUrl} onClick={approve}>
                     {pdfUrl ? "Signed" : "Approve & sign"}
                   </button>
                   {pdfUrl && (
@@ -219,6 +262,10 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         )}
       </main>
 
+      {form === "medicines" && (
+        // A changed formulary makes the current AI draft stale, the same as editing the patient does.
+        <MedicinesManager onClose={(changed) => { if (changed) reset(); setForm("none"); }} onAuthLost={onAuthLost} />
+      )}
       {form === "add" && <PatientForm onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />}
       {form === "edit" && patient && (
         <PatientForm patient={patient} onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />
