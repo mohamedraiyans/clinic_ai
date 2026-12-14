@@ -148,12 +148,12 @@ def _providers(prefer: str | None):
     return sorted(providers, key=lambda p: p[0] != prefer) if prefer else providers
 
 
-def _chat(providers, messages):
+def _chat(providers, messages, tool_schemas):
     """One model call. Tries each provider in turn, like ai.analyze does."""
     last_error = None
     for name, client, model in providers:
         try:
-            response = client.chat.completions.create(model=model, messages=messages, tools=TOOLS,
+            response = client.chat.completions.create(model=model, messages=messages, tools=tool_schemas,
                                                       tool_choice="auto")
             return name, response.choices[0].message
         except Exception as e:  # fall through to the next provider
@@ -175,15 +175,17 @@ def clean_history(history) -> list[dict]:
 
 def ask(db: Session, patient: Patient, question: str, prefer: str | None = None,
         max_steps: int = MAX_STEPS, history: list[dict] | None = None,
-        doctor_id: int | None = None) -> AgentResult:
-    tools = ClinicTools(db, patient)
+        doctor_id: int | None = None, run_tool=None, tool_schemas: list[dict] | None = None) -> AgentResult:
+    # By default the tools run in this process. The MCP client passes both, so calls go over MCP instead.
+    run_tool = run_tool or ClinicTools(db, patient).run
+    tool_schemas = tool_schemas or TOOLS
     providers = _providers(prefer)
     messages = [{"role": "system", "content": SYSTEM}, *clean_history(history),
                 {"role": "user", "content": question}]
     result = AgentResult(answer="")
 
     for _ in range(max_steps):
-        result.provider, msg = _chat(providers, messages)
+        result.provider, msg = _chat(providers, messages, tool_schemas)
         calls = list(getattr(msg, "tool_calls", None) or [])
         if not calls:  # the model answered
             result.answer = (msg.content or "").strip()
@@ -204,7 +206,7 @@ def ask(db: Session, patient: Patient, question: str, prefer: str | None = None,
             else:
                 try:
                     args = json.loads(raw) if raw else {}
-                    output = tools.run(name, args)
+                    output = run_tool(name, args)
                 except json.JSONDecodeError:
                     args, output = {}, {"error": "Tool arguments were not valid JSON"}
             result.steps.append({"tool": name, "args": args, "result": output})
