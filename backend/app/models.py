@@ -36,6 +36,8 @@ class Patient(Base):
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # "Deleted" patients are only hidden: their prescriptions must stay readable and verifiable.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Medicine(Base):
@@ -50,6 +52,7 @@ class Medicine(Base):
     interacts_with: Mapped[list] = mapped_column(JSON, default=list)
     pregnancy_safe: Mapped[bool] = mapped_column(Boolean, default=True)
     min_age: Mapped[int] = mapped_column(Integer, default=0)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Prescription(Base):
@@ -72,3 +75,14 @@ class AuditLog(Base):
     event: Mapped[str] = mapped_column(String(40))
     patient_id: Mapped[int] = mapped_column(Integer, nullable=True)
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+def active_medicines(db):
+    """The formulary in use. Everything that suggests, checks or signs a medicine must go through this."""
+    return db.query(Medicine).filter(Medicine.archived_at.is_(None))
+
+
+def active_patient(db, patient_id: int):
+    """The patient, or None if there is no such patient or they were deleted (archived)."""
+    patient = db.get(Patient, patient_id)
+    return None if patient is None or patient.archived_at else patient

@@ -105,3 +105,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--sky); borde
 .login-card .devbox, .login-card input { width: 100%; text-align: left; }
 .login-card .primary { width: 100%; }
 .demo-banner { background: var(--yellow); border-bottom: 1px solid #111; padding: 8px 16px; font-size: 13px; text-align: center; }
+.add-med { margin-top: 10px; }
+.modal.big { max-width: 700px; max-height: 92vh; overflow-y: auto; }
+.drugs { margin-top: 10px; max-height: 55vh; overflow-y: auto; padding-right: 6px; }
+.ask-row .primary { white-space: nowrap; }

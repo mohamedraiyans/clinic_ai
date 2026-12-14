@@ -19,7 +19,7 @@ docker compose --profile test run --rm tests   # backend test suite (about 1 min
 Backend and `frontend/src` are bind-mounted, so edits reload automatically. Rebuild after changing `requirements.txt` or `package.json`. The DB is created and seeded on API startup (`backend/app/seed.py`).
 
 ## Layout
-- `backend/app/main.py`: app setup only (startup, API-docs switch, router registration). Endpoints live in `backend/app/routers/`: `patients.py` (`/api/patients` GET/POST/PUT, `/history`), `analysis.py` (`/api/analyze`, `/api/agent/ask`), `prescriptions.py` (`/api/prescriptions`, `/pdf`), `verify.py` (`/api/verify/{id}`, `/verify/{id}`; CSS in `templates/verify.css`). Request bodies are in `schemas.py`, the HMAC signature in `signing.py`.
+- `backend/app/main.py`: app setup only (startup, API-docs switch, router registration). Endpoints live in `backend/app/routers/`: `patients.py` (`/api/patients` GET/POST/PUT, `/history`; DELETE archives), `medicines.py` (formulary CRUD; DELETE archives), `analysis.py` (`/api/analyze`, `/api/agent/ask`), `prescriptions.py` (`/api/prescriptions`, `/pdf`), `verify.py` (`/api/verify/{id}`, `/verify/{id}`; CSS in `templates/verify.css`). Request bodies are in `schemas.py`, the HMAC signature in `signing.py`.
 - `backend/app/migrations.py`: the `MIGRATIONS` tuple. `create_all` never alters tables, so add new columns there as idempotent `ALTER TABLE ... IF NOT EXISTS`.
 - `backend/app/auth.py`: Google OAuth login, allowlist, JWT session cookie, doctor profile, short-lived PDF link tokens, `current_doctor` dependency
 - `backend/app/ai.py`: system prompt, provider fallback, JSON-mode call
@@ -33,7 +33,7 @@ Backend and `frontend/src` are bind-mounted, so edits reload automatically. Rebu
 
 ## Rules that must not be broken
 1. **The LLM never does safety checks.** Allergies, pregnancy, age and interactions are checked in `safety.py`, in `/api/analyze` and again in `/api/prescriptions`. A blocked medicine can't be signed.
-2. **The AI may only suggest medicines from the `medicines` table (the formulary).** Anything else is dropped in `/api/analyze`.
+2. **The AI may only suggest medicines from the `medicines` table (the formulary).** Anything else is dropped in `/api/analyze`. Delete means archive (`archived_at`) for medicines and patients: read them with `active_medicines()` / `active_patient()` from `models.py`. Formulary changes go to `audit_log`, because their fields drive the safety checks.
 3. **Send the LLM no patient identifiers.** `/api/analyze` strips `id` and `name`. Never add name, phone, address or national ID to the prompt.
 4. **No numeric "% match" from the LLM.** It isn't calibrated. Use `most_likely` / `possible` / `less_likely` plus reasoning.
 5. **Nothing is signed without explicit doctor approval**, and AI calls and signatures go into `audit_log`.
@@ -44,10 +44,10 @@ Backend and `frontend/src` are bind-mounted, so edits reload automatically. Rebu
 9. **Never commit or print `.env`.** It holds the API keys and `SIGNING_SECRET`. `.env.example` is the template.
 
 ## Known MVP shortcuts (good next tasks)
-- Patients are shared by all allowlisted doctors (`created_by` records who added them). Per-doctor or per-clinic patient scoping, roles (admin who manages the allowlist) and a patient archive/delete flow are not built. Google login needs a real OAuth client (`GOOGLE_CLIENT_ID/SECRET`) and was not tested against Google itself, only via dev login.
+- Patients are shared by all allowlisted doctors (`created_by` records who added them). Per-doctor or per-clinic patient scoping, roles (admin who manages the allowlist) are not built, so every doctor can edit the formulary. Archived records cannot yet be restored from the screen. Google login needs a real OAuth client (`GOOGLE_CLIENT_ID/SECRET`) and was not tested against Google itself, only via dev login.
 - Per-doctor signature images are not built (PDF prints the typed name).
 - Vite polls for file changes (bind mounts on Windows send no events). `vite.config.ts` is baked into the web image, so rebuild `web` after editing it.
 - Signature is HMAC-SHA256 (`SIGNING_SECRET`) plus a typed name. Real PAdES/certificate signing is future work.
 - Formulary and interactions are a small demo set. Replace them with the clinic's real formulary or a drug-interaction API.
-- Not tested yet: frontend components, end-to-end browser flow, real-model answer quality. Also not built: Alembic migrations (startup uses the `MIGRATIONS` list) and a patient archive/delete flow.
+- Not tested yet: frontend components, end-to-end browser flow, real-model answer quality. Also not built: Alembic migrations (startup uses the `MIGRATIONS` list).
 - Later ideas: voice dictation (Whisper), guideline RAG, patient app, pharmacy e-prescription, EHR integration.

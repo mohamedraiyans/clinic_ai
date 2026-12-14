@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from .. import auth
+from .. import auth, safety
 from ..auth import current_doctor
 from ..db import get_db
-from ..models import AuditLog, Doctor, Patient, Prescription
+from ..models import AuditLog, Doctor, Medicine, Patient, Prescription, active_medicines, active_patient
 from ..schemas import PatientIn
 
 router = APIRouter(prefix="/api/patients")
@@ -30,7 +30,7 @@ def pdf_url(rx_id: str) -> str:
 
 
 def get_patient_or_404(db: Session, patient_id: int) -> Patient:
-    patient = db.get(Patient, patient_id)
+    patient = active_patient(db, patient_id)
     if not patient:
         raise HTTPException(404, "Patient not found")
     return patient
@@ -38,7 +38,7 @@ def get_patient_or_404(db: Session, patient_id: int) -> Patient:
 
 @router.get("")
 def list_patients(db: Session = Depends(get_db), _: Doctor = Depends(current_doctor)):
-    return [patient_dict(p) for p in db.query(Patient).order_by(Patient.name)]
+    return [patient_dict(p) for p in db.query(Patient).filter(Patient.archived_at.is_(None)).order_by(Patient.name)]
 
 
 @router.post("", status_code=201)
@@ -66,6 +66,29 @@ def update_patient(patient_id: int, body: PatientIn, db: Session = Depends(get_d
                     detail={"doctor": doctor.id, "changes": changes}))
     db.commit()
     return after
+
+
+@router.delete("/{patient_id}")
+def delete_patient(patient_id: int, db: Session = Depends(get_db), doctor: Doctor = Depends(current_doctor)):
+    """Archive: hidden from lists and from the AI, while signed prescriptions stay valid."""
+    patient = get_patient_or_404(db, patient_id)
+    patient.archived_at = datetime.now(timezone.utc)
+    db.add(AuditLog(event="patient_archived", patient_id=patient.id,
+                    detail={"doctor": doctor.id, "data": patient_dict(patient)}))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/{patient_id}/formulary")
+def formulary(patient_id: int, db: Session = Depends(get_db), _: Doctor = Depends(current_doctor)):
+    """Every formulary medicine with this patient's safety verdict, for the doctor's "add medicine" picker."""
+    patient = get_patient_or_404(db, patient_id)
+    out = []
+    for med in active_medicines(db).order_by(Medicine.name):
+        warnings = safety.check(med, patient)
+        out.append({"name": med.name, "typical_dose": med.typical_dose,
+                    "blocked": safety.is_blocked(warnings), "warnings": warnings})
+    return out
 
 
 @router.get("/{patient_id}/history")

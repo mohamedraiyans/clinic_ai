@@ -37,7 +37,7 @@ def test_every_api_route_requires_login_except_the_known_public_ones(anon):
         if not isinstance(route, APIRoute) or not route.path.startswith("/api"):
             continue
         for method in route.methods - {"HEAD", "OPTIONS"}:
-            path = route.path.replace("{rx_id}", "x").replace("{patient_id}", "1")
+            path = route.path.replace("{rx_id}", "x").replace("{patient_id}", "1").replace("{medicine_id}", "1")
             response = anon.request(method, path, follow_redirects=False)
             checked += 1
             if response.status_code != 401:
