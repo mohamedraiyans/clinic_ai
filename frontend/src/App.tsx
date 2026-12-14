@@ -1,3 +1,4 @@
+import logo from "./assets/logo-symbol.svg";
 import { useEffect, useState } from "react";
 import * as api from "./api";
 import type { AnalyzeResult, Doctor, Medicine, Patient, QA, Visit } from "./api";
@@ -109,7 +110,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
       </aside>
 
       <main>
-        <h1>Clinic AI <small>doctor assistant · AI drafts, doctor decides</small></h1>
+        <h1 className="brand"><img src={logo} alt="" />Clinic AI <small>doctor assistant · AI drafts, doctor decides</small></h1>
         {error && <div className="err">{error}</div>}
         {!patient ? <p>Select a patient, or add a new one.</p> : (
           <>
@@ -239,5 +240,10 @@ export default function App() {
   if (me === undefined) return null;
   if (me === null) return <Login onLogin={setMe} />;
   if (!me.profile_complete) return <ProfileForm doctor={me} required onSaved={setMe} />;
-  return <Workspace me={me} onMe={setMe} onLogout={logout} onAuthLost={() => setMe(null)} />;
+  return (
+    <>
+      {import.meta.env.VITE_DEMO && <div className="demo-banner">Live demo: fictional patients, scripted AI answers, no real data. Try Aisha (penicillin allergy) or John (on warfarin).</div>}
+      <Workspace me={me} onMe={setMe} onLogout={logout} onAuthLost={() => setMe(null)} />
+    </>
+  );
 }

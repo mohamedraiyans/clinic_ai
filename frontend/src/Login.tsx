@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import logo from "./assets/logo-symbol.svg";
 import * as api from "./api";
 import type { Doctor } from "./api";
 
@@ -31,6 +32,7 @@ export default function Login({ onLogin }: { onLogin: (d: Doctor) => void }) {
   return (
     <div className="login">
       <div className="card login-card">
+        <img src={logo} alt="" />
         <h1>Clinic AI</h1>
         <p className="muted">Doctor sign-in. AI drafts, the doctor decides.</p>
         {error && <div className="err">{error}</div>}

@@ -9,3 +9,4 @@ dist/
 deploy/.env
 deploy/.env.*
 !deploy/.env.production.example
+demo-site/

@@ -72,7 +72,7 @@ def build(rx, doctor, patient) -> bytes:
     c.drawString(50, sy - 12, f"Signature: {rx.signature[:32]}...")
     c.drawString(50, sy - 24, f"ID: {rx.id}")
 
-    url = f"{os.getenv('PUBLIC_BASE_URL', 'http://localhost:8000')}/verify/{rx.id}"
+    url = f"{os.getenv('PUBLIC_BASE_URL', 'http://localhost:8001')}/verify/{rx.id}"
     c.setFont("Helvetica", 7)
     c.drawString(50, sy - 38, f"Verify: {url}")
 
