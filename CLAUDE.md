@@ -24,6 +24,7 @@ Backend and `frontend/src` are bind-mounted, so edits reload automatically. Rebu
 - `backend/app/auth.py`: Google OAuth login, allowlist, JWT session cookie, doctor profile, short-lived PDF link tokens, `current_doctor` dependency
 - `backend/app/ai.py`: system prompt, provider fallback, JSON-mode call
 - `backend/app/agent.py`, `agent_demo.py`, `frontend/src/AskPanel.tsx`: tool-calling assistant. On screen via `POST /api/agent/ask` (login required, history cleaned server-side) and as a CLI. Hand-written loop, 4 read-only tools, patient fixed by the caller. Rules: tools never write; the model never sees a name or ID or chooses the patient; safety verdicts come from `safety.py`; never let the model call a medicine "safe". Run: `docker compose exec api python -m app.agent_demo --patient 1 "question"`
+- `backend/app/mcp_server.py`, `mcp_client.py`: the same four tools over MCP (stdio only, patient fixed by `--patient`, every call audited as `mcp_tool_call`), and a client that runs the `agent.py` loop through it. Never `print()` in the server (stdout is the protocol). An HTTP transport would need doctor login first.
 - `backend/app/safety.py`: deterministic checks (allergy, pregnancy, min age, interactions)
 - `backend/app/pdf.py`: prescription PDF with signature block and QR code
 - `backend/app/models.py`, `seed.py`: tables and demo data (4 patients, 17 medicines, 1 demo doctor)

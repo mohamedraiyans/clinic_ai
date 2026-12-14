@@ -407,3 +407,46 @@ The server scripts are also checked in CI (`shellcheck`, and a test for `setup-e
 - Hard-stop rule for dangerous vitals (emergency banner, no medicines until confirmed)
 - Voice dictation, guideline RAG, patient app, pharmacy e-prescription, EHR integration
 - Frontend component tests, one end-to-end test (Playwright), a small real-model evaluation set, secret scanning in CI, and database migrations (Alembic)
+
+## MCP server and client
+
+The assistant's four read-only tools are also exposed through the [Model Context Protocol](https://modelcontextprotocol.io),
+so any MCP client can use them.
+
+```
+MCP client (Claude Desktop, Inspector, app.mcp_client)
+    | stdio (JSON-RPC)
+app.mcp_server  --patient 1
+    | ClinicTools -> safety.py (rules decide, not the model)
+Postgres (read-only, every call written to audit_log)
+```
+
+Design choices:
+
+- The patient is fixed when the server starts. No tool takes a patient argument and no tool returns a name or ID.
+- Read-only. Nothing can edit, prescribe or sign.
+- stdio only, so no network port is opened. Over HTTP it would need doctor authentication first.
+- Arguments are validated, and each call is audited.
+
+Try it:
+
+```bash
+docker compose exec api python -m app.mcp_client --patient 1                  # discover the tools
+docker compose exec api python -m app.mcp_client --patient 1 --call check_medicine_safety medicine_name=Amoxicillin
+docker compose exec api python -m app.mcp_client --patient 1 "Can I give this patient amoxicillin?"
+```
+
+Claude Desktop (Settings > Developer > Edit Config), with the stack running. Change the path to yours.
+Use demo data only: the tool results are sent to the model behind the client.
+
+```json
+{
+  "mcpServers": {
+    "clinic-ai": {
+      "command": "docker",
+      "args": ["compose", "-f", "C:\\dev\\clinic-ai\\docker-compose.yml",
+               "exec", "-T", "api", "python", "-m", "app.mcp_server", "--patient", "1"]
+    }
+  }
+}
+```
