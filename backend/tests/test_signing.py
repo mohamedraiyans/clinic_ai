@@ -21,6 +21,42 @@ def _issue(client, patient_id, **kw):
 
 # ------------------------------------------------------------------ signing rules
 
+# ------------------------------------------------------------------ the doctor's own prescription, no AI
+
+def _post_rx(client, patient_id, items, **extra):
+    return client.post("/api/prescriptions", json={"patient_id": patient_id, "complaint": "sore throat",
+                                                   "assessments": [], "items": items, **extra})
+
+
+def test_a_doctor_can_sign_their_own_prescription_without_ever_calling_the_ai(client, pid, db, fake_ai):
+    r = _post_rx(client, pid["Maya Silva"], [med("Paracetamol", "250 mg", "every 6 hours", "3 days")], source="manual")
+    assert r.status_code == 200
+    assert fake_ai.calls == []   # the AI was never involved
+    event = db.query(AuditLog).filter(AuditLog.event == "rx_signed").one()
+    assert event.detail["source"] == "manual"
+
+
+def test_the_source_defaults_to_ai_and_only_accepts_known_values(client, pid, db):
+    assert _post_rx(client, pid["Maya Silva"], [med("Paracetamol")]).status_code == 200
+    assert db.query(AuditLog).filter(AuditLog.event == "rx_signed").one().detail["source"] == "ai"
+    assert _post_rx(client, pid["Maya Silva"], [med("Paracetamol")], source="robot").status_code == 422
+
+
+def test_the_safety_rules_still_block_a_doctor_written_prescription(client, pid):
+    # Aisha is allergic to penicillin: writing it yourself must not get around the check.
+    r = _post_rx(client, pid["Aisha Rahman"], [med("Amoxicillin")], source="manual")
+    assert r.status_code == 400 and "safety" in r.json()["detail"]
+
+
+def test_a_doctor_written_prescription_must_use_the_formulary_and_have_medicines(client, pid):
+    assert _post_rx(client, pid["Maya Silva"], [med("Made Up Pill")], source="manual").status_code == 400
+    assert _post_rx(client, pid["Maya Silva"], [], source="manual").status_code == 400
+
+
+def test_a_doctor_written_prescription_still_needs_a_complete_profile(new_doctor, pid):
+    assert _post_rx(new_doctor, pid["Maya Silva"], [med("Paracetamol")], source="manual").status_code == 400
+
+
 def test_sign_returns_an_id_and_a_pdf_link(client, pid):
     r = sign(client, pid["Aisha Rahman"])
     body = r.json()

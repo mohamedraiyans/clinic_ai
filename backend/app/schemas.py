@@ -124,3 +124,5 @@ class RxIn(BaseModel):
     complaint: str
     assessments: list[dict] = []
     items: list[dict]
+    # Where the draft came from. The doctor always decides: "manual" means they wrote it without the AI.
+    source: Literal["ai", "manual"] = "ai"

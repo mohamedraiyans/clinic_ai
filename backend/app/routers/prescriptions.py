@@ -49,7 +49,7 @@ def create_prescription(body: RxIn, db: Session = Depends(get_db), doctor: Docto
     db.flush()
     rx.signature = signing.sign(rx.id, patient.id, doctor.id, items, rx.issued_at)
     db.add(AuditLog(event="rx_signed", patient_id=patient.id,
-                    detail={"doctor": doctor.id, "rx": rx.id, "items": items}))
+                    detail={"doctor": doctor.id, "rx": rx.id, "items": items, "source": body.source}))
     db.commit()
     return {"id": rx.id, "pdf_url": pdf_url(rx.id)}
 

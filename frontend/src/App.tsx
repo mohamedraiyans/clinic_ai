@@ -59,6 +59,19 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
     setBusy(false);
   };
 
+  // The doctor's own prescription, no AI: the same draft card with no medicines. The formulary picker, the
+  // safety verdicts and the server-side re-check on signing are exactly the same as for an AI draft.
+  const manual = result?.provider === "manual";
+  const startManual = () => {
+    if (!patient) return;
+    setError(""); setPdfUrl(""); setQa([]); setAnswers([]); setItems([]);
+    setResult({ status: "ready", questions: [], assessments: [], medicines: [], removed: [], red_flags: [], provider: "manual" });
+  };
+  const startAnalyze = () => {
+    if (manual && items.length > 0 && !window.confirm("Replace your own prescription with the AI's suggestion?")) return;
+    setPdfUrl(""); run([]);
+  };
+
   const submitAnswers = () => {
     if (!result) return;
     run([...qa, ...result.questions.map((q, i) => ({ question: q, answer: answers[i] || "(not available)" }))]);
@@ -86,7 +99,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
     if (!me.profile_complete) { setForm("profile"); return; }
     setBusy(true); setError("");
     try {
-      const r = await api.sign(patient.id, complaint, result.assessments, items);
+      const r = await api.sign(patient.id, complaint, result.assessments, items, manual ? "manual" : "ai");
       setPdfUrl(r.pdf_url);
       loadHistory(patient.id);
     } catch (e) { fail(e); }
@@ -211,10 +224,16 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
               <label>Complaint &amp; examination findings</label>
               <textarea rows={4} value={complaint} onChange={(e) => setComplaint(e.target.value)}
                 placeholder="e.g. 3 days of sore throat, fever 38.5, white patches on tonsils, no cough" />
-              <button className="primary" disabled={busy || !complaint.trim()}
-                onClick={() => { setPdfUrl(""); run([]); }}>
-                {busy ? "Thinking…" : "Analyze"}
-              </button>
+              <div className="actions" style={{ justifyContent: "flex-start" }}>
+                <button className="primary" disabled={busy || !complaint.trim()} onClick={startAnalyze}>
+                  {busy ? "Thinking…" : "Analyze with AI"}
+                </button>
+                <button className="secondary" disabled={busy || !complaint.trim()} onClick={startManual}>
+                  Write prescription myself
+                </button>
+              </div>
+              <small className="muted">The AI is optional. If you already know what to prescribe, write it yourself:
+                the same safety checks apply and nothing is signed until you approve.</small>
             </section>
 
             {result?.status === "needs_info" && (
@@ -233,18 +252,21 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
             {result?.status === "ready" && (
               <>
                 {result.red_flags.length > 0 && <div className="err">⚠ {result.red_flags.join(" · ")}</div>}
-                <section className="card">
-                  <h3>Possible conditions</h3>
-                  {result.assessments.map((a, i) => (
-                    <div key={i} className="assess">
-                      <b>{a.condition}</b> <span className={"tag " + a.likelihood}>{LIKELIHOOD[a.likelihood] ?? a.likelihood}</span>
-                      <p>{a.reasoning}</p>
-                    </div>
-                  ))}
-                </section>
+                {result.assessments.length > 0 && (
+                  <section className="card">
+                    <h3>Possible conditions</h3>
+                    {result.assessments.map((a, i) => (
+                      <div key={i} className="assess">
+                        <b>{a.condition}</b> <span className={"tag " + a.likelihood}>{LIKELIHOOD[a.likelihood] ?? a.likelihood}</span>
+                        <p>{a.reasoning}</p>
+                      </div>
+                    ))}
+                  </section>
+                )}
 
                 <section className="card">
-                  <h3>Suggested prescription <small>(edit freely)</small></h3>
+                  <h3>{manual ? "Your prescription" : "Suggested prescription"}{" "}
+                    <small>{manual ? "(written by you, no AI)" : "(edit freely)"}</small></h3>
                   {items.map((m, i) => (
                     <div key={i} className="med">
                       <div className="row"><b>{m.name}</b>
@@ -286,7 +308,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
                 </section>
               </>
             )}
-            {result && <small className="muted">Model provider: {result.provider}</small>}
+            {result && !manual && <small className="muted">Model provider: {result.provider}</small>}
           </>
         )}
       </main>
