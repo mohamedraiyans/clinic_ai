@@ -107,5 +107,6 @@ export const askAgent = (patient_id: number, question: string, history: ChatTurn
 
 export const analyze = (patient_id: number, complaint: string, qa: QA[]) =>
   req<AnalyzeResult>("/api/analyze", "POST", { patient_id, complaint, qa });
-export const sign = (patient_id: number, complaint: string, assessments: Assessment[], items: Medicine[]) =>
-  req<{ id: string; pdf_url: string }>("/api/prescriptions", "POST", { patient_id, complaint, assessments, items });
+export const sign = (patient_id: number, complaint: string, assessments: Assessment[], items: Medicine[],
+  source: "ai" | "manual" = "ai") =>
+  req<{ id: string; pdf_url: string }>("/api/prescriptions", "POST", { patient_id, complaint, assessments, items, source });
