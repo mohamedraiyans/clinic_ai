@@ -1,8 +1,16 @@
 export interface Patient {
   id: number; name: string; age: number; sex: string; weight_kg: number;
   pregnant: boolean; allergies: string[]; conditions: string[]; current_meds: string[];
+  /** The responsible doctor. Everyone can still open the record. Absent in the static demo. */
+  assigned_to?: number | null; assigned_to_name?: string | null;
 }
-export type PatientInput = Omit<Patient, "id">;
+export type PatientInput = Omit<Patient, "id" | "assigned_to" | "assigned_to_name">;
+export interface DirectoryDoctor { id: number; name: string; clinic: string }
+export interface CareTeam {
+  assigned: { id: number; name: string } | null;
+  treated: { doctor_id: number; doctor: string; visits: number; last_at: string }[];
+  viewed: { doctor_id: number; doctor: string; times: number; last_at: string }[];
+}
 export interface Doctor {
   id: number; name: string; email: string; picture: string | null;
   reg_no: string; clinic: string; profile_complete: boolean;
@@ -69,6 +77,11 @@ export const getDoctors = () => req<ManagedDoctor[]>("/api/doctors");
 export const addDoctor = (d: { email: string; name: string; role: "doctor" | "admin" }) =>
   req<ManagedDoctor>("/api/doctors", "POST", d);
 export const removeDoctor = (id: number) => req<{ ok: boolean }>(`/api/doctors/${id}`, "DELETE");
+
+export const getDirectory = () => req<DirectoryDoctor[]>("/api/doctors/directory");
+export const assignPatient = (id: number, doctor_id: number) =>
+  req<Patient>(`/api/patients/${id}/assignment`, "PUT", { doctor_id });
+export const getCareTeam = (id: number) => req<CareTeam>(`/api/patients/${id}/care-team`);
 
 export const getPatients = () => req<Patient[]>("/api/patients");
 export const createPatient = (p: PatientInput) => req<Patient>("/api/patients", "POST", p);

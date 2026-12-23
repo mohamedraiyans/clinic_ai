@@ -21,6 +21,9 @@ MIGRATIONS: tuple[str, ...] = (
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_by INTEGER",
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now()",
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ",
+    # patients: the responsible doctor. Existing patients go to whoever added them (seed patients stay unassigned)
+    "ALTER TABLE patients ADD COLUMN IF NOT EXISTS assigned_to INTEGER",
+    "UPDATE patients SET assigned_to = created_by WHERE assigned_to IS NULL AND created_by IS NOT NULL",
     # delete = archive, for patients and formulary medicines
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ",
     "ALTER TABLE medicines ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ",

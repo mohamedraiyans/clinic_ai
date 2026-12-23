@@ -38,6 +38,8 @@ class Patient(Base):
     conditions: Mapped[list] = mapped_column(JSON, default=list)
     current_meds: Mapped[list] = mapped_column(JSON, default=list)
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The doctor responsible for this patient. Everyone can still open the record; this says whose patient it is.
+    assigned_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # "Deleted" patients are only hidden: their prescriptions must stay readable and verifiable.
