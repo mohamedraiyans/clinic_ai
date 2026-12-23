@@ -10,7 +10,7 @@ The launcher stays between Claude and the real server (`docker compose exec -T a
 - Docker is off at start, or stops mid-session: the launcher itself keeps answering, with one tool,
   `clinic_status`, that says the clinic app is offline. Claude never sees a dead server. Requests that were
   waiting for the real server get an error message instead of hanging.
-- Docker comes back: the next request starts the real server again by itself (checked at most every 15 s),
+- Docker comes back: the next request starts the real server again by itself (checked at most every 5 s),
   so there is no need to restart Claude.
 
 stdout is the MCP protocol: write only JSON to it, log to stderr.
@@ -26,7 +26,7 @@ from pathlib import Path
 COMPOSE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
 OFFLINE = ("The clinic app is not running, so there is no patient data. Start Docker Desktop and run "
            "`docker compose up -d` in the clinic-ai folder. The tools come back by themselves on the next request.")
-RETRY_SECONDS = 15
+RETRY_SECONDS = 5
 RELAUNCH_ID = "clinic-relaunch-init"
 
 
