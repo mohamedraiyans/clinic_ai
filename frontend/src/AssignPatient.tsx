@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Alert, Button, Form, ListGroup, Modal } from "react-bootstrap";
 import * as api from "./api";
 import type { DirectoryDoctor, Patient } from "./api";
 
@@ -27,23 +28,29 @@ export default function AssignPatient({ patient, onSaved, onCancel, onAuthLost }
   };
 
   return (
-    <div className="overlay">
-      <div className="card modal">
-        <h3>Doctors for {patient.name}</h3>
-        {error && <div className="err">{error}</div>}
-        <label>Assigned doctors <small>(tick as many as needed)</small></label>
-        {doctors.map((d) => (
-          <label key={d.id} className="check">
-            <input type="checkbox" checked={chosen.includes(d.id)} onChange={() => toggle(d.id)} />
-            {d.name}{d.clinic ? ` · ${d.clinic}` : ""}
-          </label>
-        ))}
-        <p className="muted"><small>All doctors can still open this record, and any doctor can add themselves. Every change is recorded in the audit log.</small></p>
-        <div className="actions">
-          <button className="secondary" onClick={onCancel}>Cancel</button>
-          <button className="primary" disabled={busy} onClick={save}>Save</button>
-        </div>
-      </div>
-    </div>
+    <Modal show onHide={onCancel} centered scrollable>
+      <Modal.Header closeButton>
+        <Modal.Title as="h5">Doctors for {patient.name}</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        {error && <Alert variant="danger">{error}</Alert>}
+        <p className="text-body-secondary">Tick as many doctors as needed.</p>
+        <ListGroup className="mb-3">
+          {doctors.map((d) => (
+            <ListGroup.Item key={d.id}>
+              <Form.Check type="checkbox" id={`assign-${d.id}`} checked={chosen.includes(d.id)} onChange={() => toggle(d.id)}
+                label={<>{d.name}{d.clinic && <span className="text-body-secondary"> · {d.clinic}</span>}</>} />
+            </ListGroup.Item>
+          ))}
+        </ListGroup>
+        <Alert variant="info" className="small mb-0">
+          All doctors can still open this record, and any doctor can add themselves. Every change is recorded in the audit log.
+        </Alert>
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="outline-secondary" onClick={onCancel}>Cancel</Button>
+        <Button variant="primary" disabled={busy} onClick={save}>Save</Button>
+      </Modal.Footer>
+    </Modal>
   );
 }
