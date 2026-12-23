@@ -1,13 +1,14 @@
-"""Whose patient is this: assignment, who may hand a patient over, and the care history."""
+"""Which doctors a patient is assigned to: a patient can have several, only admins assign other doctors,
+and every doctor can take a patient on themselves. Plus the care history."""
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from app.db import engine
 from app.main import app
 from app.migrations import run_migrations
-from app.db import engine
-from app.models import AuditLog, Patient
+from app.models import AuditLog, Patient, PatientDoctor
 
 from conftest import analyze, sign
 
@@ -43,90 +44,122 @@ def make_patient(c):
     return r.json()
 
 
-def assign(c, patient_id, doctor_id):
-    return c.put(f"/api/patients/{patient_id}/assignment", json={"doctor_id": doctor_id})
+def names(patient):
+    return [d["name"] for d in patient["doctors"]]
 
 
-# ------------------------------------------------------------------ owner on creation
+def set_doctors(c, patient_id, *doctor_ids):
+    return c.put(f"/api/patients/{patient_id}/doctors", json={"doctor_ids": list(doctor_ids)})
 
-def test_a_new_patient_belongs_to_the_doctor_who_added_them(anna):
+
+def doctors_of(c, patient_id):
+    return names(next(p for p in c.get("/api/patients").json() if p["id"] == patient_id))
+
+
+# ------------------------------------------------------------------ a doctor's own patients
+
+def test_a_new_patient_is_assigned_to_the_doctor_who_added_them(anna):
+    assert names(make_patient(anna)) == ["Dr. Anna"]
+
+
+def test_the_patient_list_shows_the_assigned_doctors(anna, ben):
     p = make_patient(anna)
-    assert p["assigned_to"] == me_id(anna) and p["assigned_to_name"] == "Dr. Anna"
+    assert doctors_of(ben, p["id"]) == ["Dr. Anna"]
 
 
-def test_the_patient_list_shows_the_owner(anna, ben):
-    make_patient(anna)
-    rows = {p["name"]: p for p in ben.get("/api/patients").json()}
-    assert rows["New Patient"]["assigned_to_name"] == "Dr. Anna"
+def test_the_seeded_patients_start_with_no_doctor(client):
+    assert all(p["doctors"] == [] for p in client.get("/api/patients").json())
 
 
-def test_the_seeded_patients_start_unassigned(client):
-    assert all(p["assigned_to"] is None for p in client.get("/api/patients").json())
-
-
-def test_editing_a_patient_keeps_the_owner(anna):
+def test_editing_a_patient_keeps_the_assigned_doctors(anna):
     p = make_patient(anna)
-    r = anna.put(f"/api/patients/{p['id']}", json={**PATIENT, "age": 41})
-    assert r.json()["assigned_to_name"] == "Dr. Anna"
+    assert names(anna.put(f"/api/patients/{p['id']}", json={**PATIENT, "age": 41}).json()) == ["Dr. Anna"]
 
 
-def test_every_doctor_can_still_open_a_patient_who_belongs_to_someone_else(anna, ben):
+def test_every_doctor_can_still_open_a_patient_assigned_to_someone_else(anna, ben):
     p = make_patient(anna)
     assert ben.get(f"/api/patients/{p['id']}/history").status_code == 200
     assert ben.get(f"/api/patients/{p['id']}/formulary").status_code == 200
 
 
-# ------------------------------------------------------------------ who may hand a patient over
+# ------------------------------------------------------------------ a patient can have many doctors
 
-def test_the_owner_can_hand_a_patient_to_a_colleague(anna, ben):
+def test_a_doctor_can_assign_a_patient_to_themselves_and_the_other_doctor_stays(anna, ben):
     p = make_patient(anna)
-    r = assign(anna, p["id"], me_id(ben))
-    assert r.status_code == 200 and r.json()["assigned_to_name"] == "Dr. Ben"
+    r = ben.post(f"/api/patients/{p['id']}/doctors/me")
+    assert r.status_code == 200 and names(r.json()) == ["Dr. Anna", "Dr. Ben"]
 
 
-def test_another_doctor_cannot_take_over_someone_elses_patient(anna, ben):
+def test_assigning_yourself_twice_changes_nothing(anna, ben, db):
     p = make_patient(anna)
-    assert assign(ben, p["id"], me_id(ben)).status_code == 403
-    assert ben.get("/api/patients").json()  # still readable, just not reassignable
-    owner = next(x for x in anna.get("/api/patients").json() if x["id"] == p["id"])["assigned_to"]
-    assert owner == me_id(anna)
+    ben.post(f"/api/patients/{p['id']}/doctors/me")
+    assert names(ben.post(f"/api/patients/{p['id']}/doctors/me").json()) == ["Dr. Anna", "Dr. Ben"]
+    assert db.query(PatientDoctor).filter(PatientDoctor.patient_id == p["id"]).count() == 2
 
 
-def test_an_admin_can_reassign_any_patient(client, anna, ben):
+def test_a_doctor_can_take_a_seeded_patient_nobody_has(ben, pid):
+    assert names(ben.post(f"/api/patients/{pid['Maya Silva']}/doctors/me").json()) == ["Dr. Ben"]
+
+
+def test_a_doctor_can_remove_only_themselves_from_a_patient(anna, ben):
     p = make_patient(anna)
-    assert assign(client, p["id"], me_id(ben)).status_code == 200
+    ben.post(f"/api/patients/{p['id']}/doctors/me")
+    assert names(ben.delete(f"/api/patients/{p['id']}/doctors/me").json()) == ["Dr. Anna"]
+    assert names(ben.delete(f"/api/patients/{p['id']}/doctors/me").json()) == ["Dr. Anna"]   # nothing left to remove
 
 
-def test_anyone_can_assign_a_patient_nobody_owns(ben, pid):
-    assert assign(ben, pid["Maya Silva"], me_id(ben)).status_code == 200
+# ------------------------------------------------------------------ only admins assign other doctors
 
-
-def test_when_the_owner_has_been_removed_anyone_can_take_the_patient(client, anna, ben):
+def test_a_normal_doctor_cannot_assign_a_patient_to_another_doctor(anna, ben):
     p = make_patient(anna)
-    client.delete(f"/api/doctors/{me_id(anna)}")
-    assert assign(ben, p["id"], me_id(ben)).status_code == 200
+    assert set_doctors(anna, p["id"], me_id(anna), me_id(ben)).status_code == 403
+    assert set_doctors(ben, p["id"], me_id(ben)).status_code == 403
+    assert doctors_of(anna, p["id"]) == ["Dr. Anna"]
 
 
-def test_you_cannot_assign_to_a_removed_or_unknown_doctor_or_the_demo_doctor(client, anna, ben, db):
+def test_an_admin_can_assign_several_doctors_at_once(client, anna, ben, pid):
+    r = set_doctors(client, pid["Maya Silva"], me_id(anna), me_id(ben))
+    assert r.status_code == 200 and names(r.json()) == ["Dr. Anna", "Dr. Ben"]
+
+
+def test_an_admin_sets_the_whole_list_so_doctors_can_be_removed_too(client, anna, ben):
     p = make_patient(anna)
-    ben_id = me_id(ben)   # read before they are removed: a removed doctor is signed out
+    ben.post(f"/api/patients/{p['id']}/doctors/me")
+    assert names(set_doctors(client, p["id"], me_id(ben)).json()) == ["Dr. Ben"]
+    assert set_doctors(client, p["id"]).json()["doctors"] == []
+
+
+def test_the_admin_list_must_contain_active_real_doctors(client, anna, ben, db):
+    p = make_patient(anna)
+    ben_id = me_id(ben)   # read before removal: a removed doctor is signed out
     client.delete(f"/api/doctors/{ben_id}")
-    assert assign(anna, p["id"], ben_id).status_code == 400
-    assert assign(anna, p["id"], 99999).status_code == 400
     demo_id = db.execute(text("select id from doctors where email is null")).scalar()
-    assert assign(anna, p["id"], demo_id).status_code == 400
+    for bad in (ben_id, 99999, demo_id):
+        assert set_doctors(client, p["id"], bad).status_code == 400
+    assert doctors_of(client, p["id"]) == ["Dr. Anna"]
 
 
-def test_assigning_an_unknown_patient_is_404(anna):
-    assert assign(anna, 99999, me_id(anna)).status_code == 404
+def test_assigning_on_an_unknown_patient_is_404(client, anna):
+    assert set_doctors(client, 99999, me_id(anna)).status_code == 404
+    assert anna.post("/api/patients/99999/doctors/me").status_code == 404
 
 
-def test_a_hand_over_is_recorded_with_who_did_it(anna, ben, db):
+def test_a_removed_doctor_disappears_from_the_patient_and_comes_back_when_restored(client, anna):
     p = make_patient(anna)
-    assign(anna, p["id"], me_id(ben))
-    event = db.query(AuditLog).filter(AuditLog.event == "patient_assigned").one()
-    assert event.patient_id == p["id"]
-    assert event.detail == {"by": me_id(anna), "from": me_id(anna), "to": me_id(ben)}
+    anna_id = me_id(anna)
+    client.delete(f"/api/doctors/{anna_id}")
+    assert doctors_of(client, p["id"]) == []
+    client.post("/api/doctors", json={"email": "anna@test.com"})
+    assert doctors_of(client, p["id"]) == ["Dr. Anna"]
+
+
+def test_assignments_are_recorded_with_who_added_or_removed_whom(client, anna, ben, db):
+    p = make_patient(anna)
+    ben.post(f"/api/patients/{p['id']}/doctors/me")
+    set_doctors(client, p["id"], me_id(anna))
+    events = [e.detail for e in db.query(AuditLog).filter(AuditLog.event == "patient_assigned").order_by(AuditLog.id)]
+    assert events == [{"by": me_id(ben), "added": [me_id(ben)], "removed": []},
+                      {"by": me_id(client), "added": [], "removed": [me_id(ben)]}]
 
 
 # ------------------------------------------------------------------ directory
@@ -134,16 +167,16 @@ def test_a_hand_over_is_recorded_with_who_did_it(anna, ben, db):
 def test_any_doctor_can_list_active_doctors_without_emails(client, anna, ben):
     client.delete(f"/api/doctors/{me_id(ben)}")
     rows = anna.get("/api/doctors/directory").json()
-    names = {r["name"] for r in rows}
-    assert "Dr. Anna" in names and "Dr. Ben" not in names and "Dr. Demo Doctor" not in names
+    found = {r["name"] for r in rows}
+    assert "Dr. Anna" in found and "Dr. Ben" not in found and "Dr. Demo Doctor" not in found
     assert all(set(r) == {"id", "name", "clinic"} for r in rows)
 
 
 # ------------------------------------------------------------------ care history
 
-def test_care_history_shows_owner_treating_doctors_and_who_opened_the_record(client, anna, ben, pid):
+def test_care_history_shows_assigned_treating_doctors_and_who_opened_the_record(client, anna, ben, pid):
     patient_id = pid["Maya Silva"]
-    assign(anna, patient_id, me_id(anna))
+    set_doctors(client, patient_id, me_id(anna), me_id(ben))
     assert sign(anna, patient_id).status_code == 200
     assert sign(anna, patient_id).status_code == 200
     assert sign(ben, patient_id).status_code == 200
@@ -152,14 +185,14 @@ def test_care_history_shows_owner_treating_doctors_and_who_opened_the_record(cli
     ben.get(f"/api/patients/{patient_id}/history")
 
     team = client.get(f"/api/patients/{patient_id}/care-team").json()
-    assert team["assigned"] == {"id": me_id(anna), "name": "Dr. Anna"}
+    assert [d["name"] for d in team["assigned"]] == ["Dr. Anna", "Dr. Ben"]
     assert {t["doctor"]: t["visits"] for t in team["treated"]} == {"Dr. Anna": 2, "Dr. Ben": 1}
     assert {v["doctor"]: v["times"] for v in team["viewed"]} == {"Dr. Anna": 1, "Dr. Ben": 2}
 
 
-def test_care_history_for_a_new_unassigned_patient_is_empty(client, pid):
+def test_care_history_for_a_patient_nobody_touched_is_empty(client, pid):
     team = client.get(f"/api/patients/{pid['Sara Khan']}/care-team").json()
-    assert team == {"assigned": None, "treated": [], "viewed": []}
+    assert team == {"assigned": [], "treated": [], "viewed": []}
 
 
 def test_care_history_needs_login_and_an_existing_patient(anon, client):
@@ -174,19 +207,28 @@ def test_only_one_patients_views_are_listed(client, anna, pid):
 
 # ------------------------------------------------------------------ privacy and upgrade
 
-def test_the_owner_is_never_sent_to_the_ai(anna, fake_ai, pid):
+def test_the_assigned_doctors_are_never_sent_to_the_ai(anna, fake_ai, pid):
     fake_ai.ready()
     assert analyze(anna, pid["Maya Silva"]).status_code == 200
     sent = fake_ai.calls[0]["patient"]
-    assert not {"assigned_to", "assigned_to_name", "created_by", "id", "name"} & set(sent)
+    assert not {"doctors", "assigned_to", "created_by", "id", "name"} & set(sent)
 
 
-def test_existing_patients_go_to_whoever_added_them_when_the_database_is_upgraded(client, db):
-    db.add(Patient(name="Old Record", age=30, sex="female", weight_kg=60, created_by=7))
-    db.add(Patient(name="Seed Like", age=30, sex="female", weight_kg=60))
-    db.commit()
+def test_the_old_single_assigned_doctor_moves_to_the_new_table_once(client, anna):
+    # Raw SQL runs on short-lived connections: an open read would block the migrations' ALTER TABLE.
+    def sql(statement, **params):
+        with engine.begin() as conn:
+            result = conn.execute(text(statement), params)
+            return result.scalar() if result.returns_rows else None
+
+    run_migrations(engine)   # makes sure the old column exists, as it does on an upgraded database
+    aisha = sql("SELECT id FROM patients WHERE name = 'Aisha Rahman'")
+    sql("UPDATE patients SET assigned_to = :d WHERE id = :i", d=me_id(anna), i=aisha)
     run_migrations(engine)
     run_migrations(engine)   # idempotent
-    db.expire_all()
-    owners = {p.name: p.assigned_to for p in db.query(Patient)}
-    assert owners["Old Record"] == 7 and owners["Seed Like"] is None
+    assert doctors_of(client, aisha) == ["Dr. Anna"]
+    assert sql("SELECT assigned_to FROM patients WHERE id = :i", i=aisha) is None
+    # a doctor removed from the patient afterwards must not come back on the next startup
+    set_doctors(client, aisha)
+    run_migrations(engine)
+    assert doctors_of(client, aisha) == []

@@ -7,9 +7,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import auth, safety
-from ..auth import current_doctor
+from ..auth import current_admin, current_doctor
 from ..db import get_db
-from ..models import AuditLog, Doctor, Medicine, Patient, Prescription, active_medicines, active_patient
+from ..models import (AuditLog, Doctor, Medicine, Patient, PatientDoctor, Prescription, active_medicines,
+                      active_patient)
 from ..schemas import AssignIn, PatientIn
 
 router = APIRouter(prefix="/api/patients")
@@ -25,9 +26,28 @@ def doctor_names(db: Session) -> dict[int, str]:
     return {d.id: d.name for d in db.query(Doctor)}
 
 
-def patient_out(p: Patient, names: dict[int, str]) -> dict:
+def assigned_doctors(db: Session, patient_ids: list[int] | None = None) -> dict[int, list[dict]]:
+    """patient id -> its assigned doctors (active ones only), by name."""
+    q = (db.query(PatientDoctor.patient_id, Doctor.id, Doctor.name)
+         .join(Doctor, Doctor.id == PatientDoctor.doctor_id).filter(Doctor.archived_at.is_(None)))
+    if patient_ids is not None:
+        q = q.filter(PatientDoctor.patient_id.in_(patient_ids))
+    out: dict[int, list[dict]] = {}
+    for patient_id, doctor_id, name in q.order_by(Doctor.name):
+        out.setdefault(patient_id, []).append({"id": doctor_id, "name": name})
+    return out
+
+
+def patient_out(p: Patient, assigned: dict[int, list[dict]]) -> dict:
     """What the screen gets. patient_dict stays free of this: it feeds the AI prompt and the audit diffs."""
-    return {**patient_dict(p), "assigned_to": p.assigned_to, "assigned_to_name": names.get(p.assigned_to)}
+    return {**patient_dict(p), "doctors": assigned.get(p.id, [])}
+
+
+def assign_doctor(db: Session, patient_id: int, doctor_id: int, by: int) -> bool:
+    if db.get(PatientDoctor, (patient_id, doctor_id)):
+        return False
+    db.add(PatientDoctor(patient_id=patient_id, doctor_id=doctor_id, assigned_by=by))
+    return True
 
 
 def recent_visits(db: Session, patient_id: int, limit: int = 50) -> list[Prescription]:
@@ -48,19 +68,20 @@ def get_patient_or_404(db: Session, patient_id: int) -> Patient:
 
 @router.get("")
 def list_patients(db: Session = Depends(get_db), _: Doctor = Depends(current_doctor)):
-    names = doctor_names(db)
-    return [patient_out(p, names) for p in db.query(Patient).filter(Patient.archived_at.is_(None)).order_by(Patient.name)]
+    assigned = assigned_doctors(db)
+    return [patient_out(p, assigned) for p in db.query(Patient).filter(Patient.archived_at.is_(None)).order_by(Patient.name)]
 
 
 @router.post("", status_code=201)
 def create_patient(body: PatientIn, db: Session = Depends(get_db), doctor: Doctor = Depends(current_doctor)):
-    patient = Patient(**body.model_dump(), created_by=doctor.id, assigned_to=doctor.id)
+    patient = Patient(**body.model_dump(), created_by=doctor.id)
     db.add(patient)
     db.flush()
+    assign_doctor(db, patient.id, doctor.id, by=doctor.id)   # a doctor's new patient is theirs from the start
     db.add(AuditLog(event="patient_created", patient_id=patient.id,
                     detail={"doctor": doctor.id, "data": patient_dict(patient)}))
     db.commit()
-    return patient_out(patient, doctor_names(db))
+    return patient_out(patient, assigned_doctors(db, [patient.id]))
 
 
 @router.put("/{patient_id}")
@@ -76,7 +97,7 @@ def update_patient(patient_id: int, body: PatientIn, db: Session = Depends(get_d
     db.add(AuditLog(event="patient_updated", patient_id=patient.id,
                     detail={"doctor": doctor.id, "changes": changes}))
     db.commit()
-    return patient_out(patient, doctor_names(db))
+    return patient_out(patient, assigned_doctors(db, [patient.id]))
 
 
 @router.delete("/{patient_id}")
@@ -90,23 +111,49 @@ def delete_patient(patient_id: int, db: Session = Depends(get_db), doctor: Docto
     return {"ok": True}
 
 
-@router.put("/{patient_id}/assignment")
-def assign_patient(patient_id: int, body: AssignIn, db: Session = Depends(get_db),
-                   doctor: Doctor = Depends(current_doctor)):
-    """Hand a patient to a doctor. Allowed: the current owner, any admin, or anyone if nobody active owns them."""
-    patient = get_patient_or_404(db, patient_id)
-    owner = db.get(Doctor, patient.assigned_to) if patient.assigned_to else None
-    owner_active = owner is not None and owner.archived_at is None
-    if owner_active and owner.id != doctor.id and doctor.role != "admin":
-        raise HTTPException(403, "Only the assigned doctor or an admin can reassign this patient")
-    target = db.get(Doctor, body.doctor_id)
-    if target is None or target.email is None or target.archived_at is not None:
-        raise HTTPException(400, "Choose an active doctor")
-    previous, patient.assigned_to = patient.assigned_to, target.id
-    db.add(AuditLog(event="patient_assigned", patient_id=patient.id,
-                    detail={"by": doctor.id, "from": previous, "to": target.id}))
+def _record_assignment(db: Session, patient: Patient, doctor: Doctor, added: list[int], removed: list[int]) -> dict:
+    if added or removed:
+        db.add(AuditLog(event="patient_assigned", patient_id=patient.id,
+                        detail={"by": doctor.id, "added": added, "removed": removed}))
     db.commit()
-    return patient_out(patient, doctor_names(db))
+    return patient_out(patient, assigned_doctors(db, [patient.id]))
+
+
+@router.put("/{patient_id}/doctors")
+def set_patient_doctors(patient_id: int, body: AssignIn, db: Session = Depends(get_db),
+                        doctor: Doctor = Depends(current_admin)):
+    """Admin only: set exactly which doctors this patient is assigned to."""
+    patient = get_patient_or_404(db, patient_id)
+    wanted = set(body.doctor_ids)
+    valid = {d.id for d in db.query(Doctor).filter(Doctor.id.in_(wanted), Doctor.email.isnot(None),
+                                                    Doctor.archived_at.is_(None))}
+    if wanted - valid:
+        raise HTTPException(400, "Choose active doctors only")
+    current = {r.doctor_id: r for r in db.query(PatientDoctor).filter(PatientDoctor.patient_id == patient.id)}
+    removed = sorted(set(current) - wanted)
+    for doctor_id in removed:
+        db.delete(current[doctor_id])
+    added = sorted(wanted - set(current))
+    for doctor_id in added:
+        assign_doctor(db, patient.id, doctor_id, by=doctor.id)
+    return _record_assignment(db, patient, doctor, added, removed)
+
+
+@router.post("/{patient_id}/doctors/me")
+def assign_me(patient_id: int, db: Session = Depends(get_db), doctor: Doctor = Depends(current_doctor)):
+    """Any doctor can take a patient on. Assigning someone else is admin only (PUT /doctors)."""
+    patient = get_patient_or_404(db, patient_id)
+    added = [doctor.id] if assign_doctor(db, patient.id, doctor.id, by=doctor.id) else []
+    return _record_assignment(db, patient, doctor, added, [])
+
+
+@router.delete("/{patient_id}/doctors/me")
+def unassign_me(patient_id: int, db: Session = Depends(get_db), doctor: Doctor = Depends(current_doctor)):
+    patient = get_patient_or_404(db, patient_id)
+    row = db.get(PatientDoctor, (patient.id, doctor.id))
+    if row:
+        db.delete(row)
+    return _record_assignment(db, patient, doctor, [], [doctor.id] if row else [])
 
 
 @router.get("/{patient_id}/care-team")
@@ -126,7 +173,7 @@ def care_team(patient_id: int, db: Session = Depends(get_db), _: Doctor = Depend
         row["times"] += 1
     by_recent = lambda rows: sorted(rows, key=lambda r: r["last_at"], reverse=True)  # noqa: E731
     return {
-        "assigned": {"id": patient.assigned_to, "name": names.get(patient.assigned_to)} if patient.assigned_to else None,
+        "assigned": assigned_doctors(db, [patient.id]).get(patient.id, []),
         "treated": by_recent([{"doctor_id": d, "doctor": names.get(d, "Unknown"), "visits": n, "last_at": last}
                               for d, n, last in treated]),
         "viewed": by_recent(list(viewed.values())),

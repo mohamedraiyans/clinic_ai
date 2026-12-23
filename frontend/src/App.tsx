@@ -112,9 +112,18 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
   };
 
   const shown = patients.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())
-    && (!mineOnly || p.assigned_to === me.id));
-  // The server enforces this too: the owner or an admin may hand a patient over, anyone if nobody owns them.
-  const canAssign = !!patient && (me.is_admin || !patient.assigned_to || patient.assigned_to === me.id);
+    && (!mineOnly || !!p.doctors?.some((d) => d.id === me.id)));
+  const assignedToMe = !!patient?.doctors?.some((d) => d.id === me.id);
+  // Any doctor can add or remove themselves. Assigning other doctors is admin only (the server enforces it too).
+  const toggleMe = async () => {
+    if (!patient) return;
+    setError("");
+    try {
+      const p = await (assignedToMe ? api.unassignMe(patient.id) : api.assignMe(patient.id));
+      setPatients((prev) => prev.map((x) => (x.id === p.id ? p : x)));
+      setPatient(p);
+    } catch (e) { fail(e); }
+  };
 
   return (
     <div className="app">
@@ -163,8 +172,9 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
               </div>
               <div className="tags">
                 <span className="tag">
-                  Doctor: {patient.assigned_to_name ?? "nobody yet"}
-                  {canAssign && <> · <button className="link plain" onClick={() => setForm("assign")}>{patient.assigned_to ? "Change" : "Assign"}</button></>}
+                  Doctors: {patient.doctors?.length ? patient.doctors.map((d) => d.name).join(", ") : "nobody yet"}
+                  {" · "}<button className="link plain" onClick={toggleMe}>{assignedToMe ? "Remove me" : "Assign to me"}</button>
+                  {me.is_admin && <> · <button className="link plain" onClick={() => setForm("assign")}>Manage</button></>}
                 </span>
                 <span className="tag red">Allergies: {patient.allergies.join(", ") || "none"}</span>
                 <span className="tag">Conditions: {patient.conditions.join(", ") || "none"}</span>
@@ -192,7 +202,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
               </details>
             </section>
 
-            <CareHistory key={`${patient.id}:${visits?.length ?? 0}:${patient.assigned_to}`} patientId={patient.id} meId={me.id}
+            <CareHistory key={`${patient.id}:${visits?.length ?? 0}:${patient.doctors?.map((d) => d.id).join(",")}`} patientId={patient.id} meId={me.id}
               onAuthLost={onAuthLost} />
 
             <AskPanel key={patient.id} patientId={patient.id} onAuthLost={onAuthLost} />
@@ -286,7 +296,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         <MedicinesManager onClose={(changed) => { if (changed) reset(); setForm("none"); }} onAuthLost={onAuthLost} />
       )}
       {form === "doctors" && <DoctorsManager me={me} onClose={() => setForm("none")} onAuthLost={onAuthLost} />}
-      {form === "assign" && patient && (
+      {form === "assign" && patient && me.is_admin && (
         <AssignPatient patient={patient} onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />
       )}
       {form === "add" && <PatientForm onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />}
