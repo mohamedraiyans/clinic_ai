@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from . import auth
 from .db import Base, SessionLocal, engine
 from .migrations import run_migrations
-from .routers import analysis, medicines, patients, prescriptions, verify
+from .routers import analysis, doctors, medicines, patients, prescriptions, verify
 from .seed import seed
 
 
@@ -30,5 +30,5 @@ def docs_settings(env=os.environ) -> dict:
 
 
 app = FastAPI(title="Clinic AI", lifespan=lifespan, **docs_settings())
-for module in (auth, patients, medicines, analysis, prescriptions, verify):
+for module in (auth, patients, doctors, medicines, analysis, prescriptions, verify):
     app.include_router(module.router)
