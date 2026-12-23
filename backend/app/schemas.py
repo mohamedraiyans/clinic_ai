@@ -28,7 +28,9 @@ class DoctorIn(BaseModel):
 
 
 class AssignIn(BaseModel):
-    doctor_id: int
+    """The full set of doctors a patient should be assigned to (admin only)."""
+
+    doctor_ids: list[int] = Field(max_length=50)
 
 
 class PatientIn(BaseModel):

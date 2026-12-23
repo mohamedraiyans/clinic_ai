@@ -25,7 +25,7 @@ export default function CareHistory({ patientId, meId, onAuthLost }: { patientId
         {!team && !error && <p className="muted">Loading…</p>}
         {team && (
           <>
-            <p><b>Responsible doctor:</b> {team.assigned ? team.assigned.name + you(team.assigned.id) : "nobody yet"}</p>
+            <p><b>Assigned doctors:</b> {team.assigned.length ? team.assigned.map((d) => d.name + you(d.id)).join(", ") : "nobody yet"}</p>
             <b>Treated by</b>
             {team.treated.length === 0 && <p className="muted">No prescriptions signed yet.</p>}
             {team.treated.map((t) => (

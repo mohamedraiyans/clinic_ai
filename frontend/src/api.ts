@@ -1,13 +1,14 @@
 export interface Patient {
   id: number; name: string; age: number; sex: string; weight_kg: number;
   pregnant: boolean; allergies: string[]; conditions: string[]; current_meds: string[];
-  /** The responsible doctor. Everyone can still open the record. Absent in the static demo. */
-  assigned_to?: number | null; assigned_to_name?: string | null;
+  /** The doctors this patient is assigned to (several are allowed). Everyone can still open the record.
+   *  Absent in the static demo. */
+  doctors?: { id: number; name: string }[];
 }
-export type PatientInput = Omit<Patient, "id" | "assigned_to" | "assigned_to_name">;
+export type PatientInput = Omit<Patient, "id" | "doctors">;
 export interface DirectoryDoctor { id: number; name: string; clinic: string }
 export interface CareTeam {
-  assigned: { id: number; name: string } | null;
+  assigned: { id: number; name: string }[];
   treated: { doctor_id: number; doctor: string; visits: number; last_at: string }[];
   viewed: { doctor_id: number; doctor: string; times: number; last_at: string }[];
 }
@@ -79,8 +80,12 @@ export const addDoctor = (d: { email: string; name: string; role: "doctor" | "ad
 export const removeDoctor = (id: number) => req<{ ok: boolean }>(`/api/doctors/${id}`, "DELETE");
 
 export const getDirectory = () => req<DirectoryDoctor[]>("/api/doctors/directory");
-export const assignPatient = (id: number, doctor_id: number) =>
-  req<Patient>(`/api/patients/${id}/assignment`, "PUT", { doctor_id });
+/** Admin only: set exactly which doctors a patient is assigned to. */
+export const setPatientDoctors = (id: number, doctor_ids: number[]) =>
+  req<Patient>(`/api/patients/${id}/doctors`, "PUT", { doctor_ids });
+/** Any doctor: add or remove themselves. */
+export const assignMe = (id: number) => req<Patient>(`/api/patients/${id}/doctors/me`, "POST");
+export const unassignMe = (id: number) => req<Patient>(`/api/patients/${id}/doctors/me`, "DELETE");
 export const getCareTeam = (id: number) => req<CareTeam>(`/api/patients/${id}/care-team`);
 
 export const getPatients = () => req<Patient[]>("/api/patients");

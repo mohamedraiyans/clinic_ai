@@ -137,14 +137,14 @@ export async function demoReq(url: string, method: string, body: any): Promise<a
   if ((m = url.match(/^\/api\/patients\/(\d+)\/care-team$/))) {
     const p = patients.find((x) => x.id === +m![1]);
     const mine = visits[+m[1]] ?? [];
-    return { assigned: p?.assigned_to ? { id: 1, name: doctor.name } : null,
+    return { assigned: p?.doctors ?? [],
       treated: mine.length ? [{ doctor_id: 1, doctor: doctor.name, visits: mine.length, last_at: mine[0].issued_at }] : [],
       viewed: [{ doctor_id: 1, doctor: doctor.name, times: 1, last_at: new Date().toISOString() }] };
   }
   if (url === "/api/doctors/directory") return [{ id: 1, name: doctor.name, clinic: doctor.clinic }];
-  if ((m = url.match(/^\/api\/patients\/(\d+)\/assignment$/))) {
+  if ((m = url.match(/^\/api\/patients\/(\d+)\/doctors\/me$/))) {
     const p = patients.find((x) => x.id === +m![1])!;
-    p.assigned_to = 1; p.assigned_to_name = doctor.name;
+    p.doctors = method === "DELETE" ? [] : [{ id: 1, name: doctor.name }];
     return p;
   }
   if ((m = url.match(/^\/api\/patients\/(\d+)\/formulary$/))) {
