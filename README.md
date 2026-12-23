@@ -452,9 +452,11 @@ Use demo data only: the tool results are sent to the model behind the client.
 ```
 
 To avoid a "Failed" connector when Docker is closed, point Claude Desktop at the launcher instead (plain Python on your
-laptop, standard library only). If Docker and the `api` container are running it starts the real server; otherwise it
-answers as a stand-in with one `clinic_status` tool saying the app is offline. The choice is made at launch, so restart
-Claude Desktop after starting Docker.
+laptop, standard library only). It stays between Claude and the real server. If Docker and the `api` container are
+running, messages pass through; if Docker is off at start or stops mid-session, the launcher itself answers with one
+`clinic_status` tool saying the app is offline, so the connector never shows as failed. When Docker is back, the next
+request starts the real server again (checked every 15 s), with no Claude restart. Tests (no Docker needed):
+`python scripts/test_clinic_mcp_launcher.py`.
 
 ```json
 "clinic-ai": {
