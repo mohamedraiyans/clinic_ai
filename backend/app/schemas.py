@@ -1,8 +1,30 @@
 """Request bodies for the API."""
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class DoctorIn(BaseModel):
+    """An admin adding a doctor. The person then signs in with that Google account."""
+
+    email: str = Field(max_length=200)
+    name: str = Field(default="", max_length=120)
+    role: Literal["doctor", "admin"] = "doctor"
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("enter a valid email address")
+        return v
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return v.strip()
 
 
 class PatientIn(BaseModel):

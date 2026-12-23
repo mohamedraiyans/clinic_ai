@@ -6,6 +6,12 @@ export type PatientInput = Omit<Patient, "id">;
 export interface Doctor {
   id: number; name: string; email: string; picture: string | null;
   reg_no: string; clinic: string; profile_complete: boolean;
+  role: "doctor" | "admin"; is_admin: boolean;
+}
+/** A doctor as an admin sees them in the Doctors screen. */
+export interface ManagedDoctor {
+  id: number; name: string; email: string; role: "doctor" | "admin"; picture: string | null;
+  profile_complete: boolean; archived: boolean; permanent: boolean;
 }
 export interface AuthConfig { google: boolean; dev_login: boolean }
 export interface Assessment { condition: string; likelihood: string; reasoning: string }
@@ -58,6 +64,11 @@ export const getMe = () => req<Doctor>("/api/auth/me");
 export const updateMe = (p: { name: string; reg_no: string; clinic: string }) => req<Doctor>("/api/auth/me", "PUT", p);
 export const devLogin = (email: string) => req<Doctor>("/api/auth/dev-login", "POST", { email });
 export const logout = () => req<{ ok: boolean }>("/api/auth/logout", "POST");
+
+export const getDoctors = () => req<ManagedDoctor[]>("/api/doctors");
+export const addDoctor = (d: { email: string; name: string; role: "doctor" | "admin" }) =>
+  req<ManagedDoctor>("/api/doctors", "POST", d);
+export const removeDoctor = (id: number) => req<{ ok: boolean }>(`/api/doctors/${id}`, "DELETE");
 
 export const getPatients = () => req<Patient[]>("/api/patients");
 export const createPatient = (p: PatientInput) => req<Patient>("/api/patients", "POST", p);

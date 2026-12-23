@@ -3,7 +3,8 @@
 import type { Assessment, Medicine, Patient, Visit } from "./api";
 
 const doctor = { id: 1, name: "Dr. Demo Doctor", email: "demo@example.com", picture: null,
-  reg_no: "REG-000123", clinic: "City Family Clinic", profile_complete: true };
+  reg_no: "REG-000123", clinic: "City Family Clinic", profile_complete: true,
+  role: "doctor", is_admin: false };
 
 const patients: Patient[] = [
   { id: 1, name: "Aisha Rahman", age: 34, sex: "female", weight_kg: 62, pregnant: false, allergies: ["penicillin"], conditions: ["hypertension"], current_meds: ["Amlodipine"] },

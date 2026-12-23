@@ -20,6 +20,10 @@ class Doctor(Base):
     email: Mapped[str | None] = mapped_column(String(200), unique=True, nullable=True)
     google_sub: Mapped[str | None] = mapped_column(String(64), nullable=True)
     picture: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    # "doctor" or "admin". Admins manage who may sign in. Emails in ALLOWED_DOCTOR_EMAILS are always admins.
+    role: Mapped[str] = mapped_column(String(10), default="doctor", server_default="doctor")
+    # "Removed" doctors are only archived: their signed prescriptions must stay readable and verifiable.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Patient(Base):

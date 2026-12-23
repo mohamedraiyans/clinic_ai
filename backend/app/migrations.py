@@ -14,6 +14,9 @@ MIGRATIONS: tuple[str, ...] = (
     "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS google_sub VARCHAR(64)",
     "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS picture VARCHAR(400)",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_doctors_email ON doctors (email)",
+    # doctors: admin role, and archive instead of delete
+    "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS role VARCHAR(10) NOT NULL DEFAULT 'doctor'",
+    "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ",
     # patients: who created and last edited the record
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_by INTEGER",
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT now()",

@@ -1,6 +1,7 @@
 """Doctor authentication: Google OAuth login + signed session cookie.
 
-Only emails listed in ALLOWED_DOCTOR_EMAILS may sign in; Google accounts alone are not enough.
+Only allowed emails may sign in; Google accounts alone are not enough. Allowed means: listed in
+ALLOWED_DOCTOR_EMAILS (these are the permanent admins), or added by an admin in the app (doctors table).
 """
 
 import os
@@ -43,9 +44,19 @@ def _secret() -> str:
     return s
 
 
-def is_allowed(email: str) -> bool:
-    allowed = {e.strip().lower() for e in _env("ALLOWED_DOCTOR_EMAILS").split(",") if e.strip()}
-    return email.lower() in allowed
+def env_admins() -> set[str]:
+    return {e.strip().lower() for e in _env("ALLOWED_DOCTOR_EMAILS").split(",") if e.strip()}
+
+
+def is_env_admin(email: str) -> bool:
+    return email.strip().lower() in env_admins()
+
+
+def is_allowed(email: str, db: Session) -> bool:
+    email = email.strip().lower()
+    if email in env_admins():
+        return True
+    return db.query(Doctor).filter(Doctor.email == email, Doctor.archived_at.is_(None)).first() is not None
 
 
 def _set_session(resp, doctor_id: int) -> None:
@@ -64,7 +75,8 @@ def doctor_from_cookie(session: str | None, db: Session) -> Doctor | None:
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         # not a session token (e.g. a PDF link token has no "sub"): treat as signed out, never crash
         return None
-    return db.get(Doctor, sub)
+    doctor = db.get(Doctor, sub)
+    return None if doctor is None or doctor.archived_at else doctor   # a removed doctor is signed out at once
 
 
 def optional_doctor(session: str | None = Cookie(default=None), db: Session = Depends(get_db)) -> Doctor | None:
@@ -75,6 +87,12 @@ def current_doctor(session: str | None = Cookie(default=None), db: Session = Dep
     doctor = doctor_from_cookie(session, db)
     if not doctor:
         raise HTTPException(401, "Not signed in")
+    return doctor
+
+
+def current_admin(doctor: Doctor = Depends(current_doctor)) -> Doctor:
+    if doctor.role != "admin":
+        raise HTTPException(403, "Only an admin can do this")
     return doctor
 
 
@@ -103,6 +121,8 @@ def _login_doctor(db: Session, email: str, name: str, sub: str = "", picture: st
     else:
         doctor.google_sub = sub or doctor.google_sub
         doctor.picture = picture or doctor.picture
+    if is_env_admin(email):   # the server owner is always an admin and cannot be locked out from the app
+        doctor.role, doctor.archived_at = "admin", None
     db.add(AuditLog(event="login", detail={"email": email}))
     db.commit()
     return doctor
@@ -110,7 +130,8 @@ def _login_doctor(db: Session, email: str, name: str, sub: str = "", picture: st
 
 def _doctor_dict(d: Doctor) -> dict:
     return {"id": d.id, "name": d.name, "email": d.email, "picture": d.picture,
-            "reg_no": d.reg_no, "clinic": d.clinic, "profile_complete": bool(d.reg_no and d.clinic)}
+            "reg_no": d.reg_no, "clinic": d.clinic, "profile_complete": bool(d.reg_no and d.clinic),
+            "role": d.role, "is_admin": d.role == "admin"}
 
 
 @router.get("/config")
@@ -164,7 +185,7 @@ def google_callback(code: str | None = None, state: str | None = None, error: st
     email = str(profile.get("email", "")).lower()
     if not email or not profile.get("email_verified"):
         return back("unverified")
-    if not is_allowed(email):
+    if not is_allowed(email, db):
         db.add(AuditLog(event="login_denied", detail={"email": email}))
         db.commit()
         return back("not_allowed")
@@ -185,7 +206,7 @@ def dev_login(body: DevLoginIn, db: Session = Depends(get_db)):
     if _env("DEV_LOGIN") != "1":
         raise HTTPException(404, "Not found")
     email = body.email.strip().lower()
-    if not is_allowed(email):
+    if not is_allowed(email, db):
         raise HTTPException(403, "This email is not on the doctor allowlist")
     doctor = _login_doctor(db, email, email.split("@")[0])
     resp = JSONResponse(_doctor_dict(doctor))

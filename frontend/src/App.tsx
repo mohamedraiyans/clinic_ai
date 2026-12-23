@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import * as api from "./api";
 import type { AnalyzeResult, Doctor, FormularyItem, Medicine, Patient, QA, Visit } from "./api";
 import AskPanel from "./AskPanel";
+import DoctorsManager from "./DoctorsManager";
 import Login from "./Login";
 import MedicinesManager from "./MedicinesManager";
 import PatientForm from "./PatientForm";
@@ -33,7 +34,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
   const [pdfUrl, setPdfUrl] = useState("");
   const [visits, setVisits] = useState<Visit[]>([]);
   const [search, setSearch] = useState("");
-  const [form, setForm] = useState<"none" | "add" | "edit" | "profile" | "medicines">("none");
+  const [form, setForm] = useState<"none" | "add" | "edit" | "profile" | "medicines" | "doctors">("none");
 
   const fail = (e: unknown) => (e instanceof api.AuthError ? onAuthLost() : setError((e as Error).message));
 
@@ -122,6 +123,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         <div className="me-actions">
           <button className="link plain" onClick={() => setForm("profile")}>Profile</button>
           <button className="link plain" onClick={() => setForm("medicines")}>Medicines</button>
+          {me.is_admin && <button className="link plain" onClick={() => setForm("doctors")}>Doctors</button>}
           <button className="link plain" onClick={onLogout}>Sign out</button>
         </div>
         <h2>Patients</h2>
@@ -266,6 +268,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         // A changed formulary makes the current AI draft stale, the same as editing the patient does.
         <MedicinesManager onClose={(changed) => { if (changed) reset(); setForm("none"); }} onAuthLost={onAuthLost} />
       )}
+      {form === "doctors" && <DoctorsManager me={me} onClose={() => setForm("none")} onAuthLost={onAuthLost} />}
       {form === "add" && <PatientForm onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />}
       {form === "edit" && patient && (
         <PatientForm patient={patient} onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />

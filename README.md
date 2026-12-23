@@ -32,7 +32,7 @@ docker compose up -d --build
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an **OAuth client ID** of type *Web application*.
 2. Add this **Authorized redirect URI**: `http://localhost:8001/api/auth/google/callback`
 3. Put the client ID and secret in `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
-4. Put the doctors' Gmail addresses in `ALLOWED_DOCTOR_EMAILS` (comma-separated). **Only these accounts can sign in.** Everyone else is refused, even with a valid Google account.
+4. Put the **admin** Gmail address(es) in `ALLOWED_DOCTOR_EMAILS` (comma-separated). These accounts are permanent admins. Admins add other doctors in the app (**Doctors** link, top left): type the doctor's Gmail address and they can sign in with that Google account, no restart needed. **Only these accounts can sign in.** Everyone else is refused, even with a valid Google account. Removing a doctor archives them (signed out at once, past prescriptions stay valid) and an admin can restore them.
 5. On first login a doctor fills in a profile (name, registration number, clinic). It is printed on every prescription they sign.
 
 For local testing without Google, set `DEV_LOGIN=1`. The login page then shows an email box that still honours the allowlist. **Set it to `0` anywhere real.**
