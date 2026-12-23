@@ -192,7 +192,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
               </details>
             </section>
 
-            <CareHistory key={`${patient.id}:${visits.length}:${patient.assigned_to}`} patientId={patient.id} meId={me.id}
+            <CareHistory key={`${patient.id}:${visits?.length ?? 0}:${patient.assigned_to}`} patientId={patient.id} meId={me.id}
               onAuthLost={onAuthLost} />
 
             <AskPanel key={patient.id} patientId={patient.id} onAuthLost={onAuthLost} />
