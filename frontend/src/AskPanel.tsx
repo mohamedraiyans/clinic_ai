@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Accordion, Alert, Badge, Button, Form, InputGroup } from "react-bootstrap";
 import * as api from "./api";
 import type { AgentStep } from "./api";
 
@@ -16,7 +17,10 @@ function plain(text: string): ReactNode[] {
   return text.replace(/`/g, "").split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
 }
 
-function describe(step: AgentStep): { label: string; badge?: { text: string; kind: string } } {
+type Kind = "ok" | "warn" | "bad";
+const BADGE_BG: Record<Kind, string> = { ok: "success", warn: "warning", bad: "danger" };
+
+function describe(step: AgentStep): { label: string; badge?: { text: string; kind: Kind } } {
   const r = step.result as { error?: string; blocked?: boolean; found?: boolean; warnings?: unknown[] };
   if (r.error) return { label: `${step.tool}: could not run`, badge: { text: "Error", kind: "bad" } };
   switch (step.tool) {
@@ -63,53 +67,66 @@ export default function AskPanel({ patientId, onAuthLost }: Props) {
   };
 
   return (
-    <section className="card ask-panel">
-      <details open={msgs.length > 0 || undefined}>
-        <summary><b>Ask the assistant</b> <small className="muted">about this patient</small></summary>
-        <div className="chat" aria-live="polite">
-          {msgs.length === 0 && (
-            <div className="ideas">
-              {IDEAS.map((q) => <button key={q} className="idea" disabled={busy} onClick={() => send(q)}>{q}</button>)}
-            </div>
-          )}
-          {msgs.map((m, i) => (
-            <div key={i} className={"bubble " + m.role}>
-              <div className="text">{plain(m.text)}</div>
-              {m.steps && m.steps.length > 0 && (
-                <ul className="steps">
-                  {m.steps.map((s, k) => {
-                    const d = describe(s);
-                    return (
-                      <li key={k}>
-                        <details>
-                          <summary>{d.label}{d.badge && <span className={"badge " + d.badge.kind}>{d.badge.text}</span>}</summary>
-                          <pre>{JSON.stringify(s.result, null, 2)}</pre>
+    <Accordion className="mb-3">
+      <Accordion.Item eventKey="ask">
+        <Accordion.Header>
+          <i className="bi bi-chat-dots me-2" /><b>Ask the assistant</b>
+          <span className="text-body-secondary small ms-2 d-none d-sm-inline">about this patient</span>
+        </Accordion.Header>
+        <Accordion.Body>
+          <div className="d-flex flex-column gap-2 overflow-auto mb-3" style={{ maxHeight: "50vh" }} aria-live="polite">
+            {msgs.length === 0 && (
+              <div className="d-flex flex-wrap gap-2">
+                {IDEAS.map((q) => (
+                  <Button key={q} variant="outline-secondary" size="sm" className="rounded-pill" disabled={busy}
+                    onClick={() => send(q)}>{q}</Button>
+                ))}
+              </div>
+            )}
+            {msgs.map((m, i) => (
+              <div key={i} className={"rounded-4 px-3 py-2 mw-100 " + (m.role === "user"
+                ? "align-self-end bg-primary text-white" : "align-self-start bg-body-secondary")}>
+                <div className="text-break" style={{ whiteSpace: "pre-wrap" }}>{plain(m.text)}</div>
+                {m.steps && m.steps.length > 0 && (
+                  <div className="mt-2 small">
+                    {m.steps.map((s, k) => {
+                      const d = describe(s);
+                      return (
+                        <details key={k} className="mb-1">
+                          <summary>
+                            {d.label}
+                            {d.badge && <Badge bg={BADGE_BG[d.badge.kind]} text={d.badge.kind === "warn" ? "dark" : undefined}
+                              className="ms-2">{d.badge.text}</Badge>}
+                          </summary>
+                          <pre className="bg-body border rounded p-2 mt-1 mb-0 small overflow-auto">{JSON.stringify(s.result, null, 2)}</pre>
                         </details>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {m.stopped && <small className="muted">The assistant stopped early. Try a narrower question.</small>}
-            </div>
-          ))}
-          {busy && <div className="bubble assistant"><span className="muted">Looking it up…</span></div>}
-          <div ref={end} />
-        </div>
-        {error && <div className="err">{error}</div>}
-        <form className="ask-row" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-          <input id="ask-input" value={text} maxLength={1000} disabled={busy}
-            placeholder="e.g. Is amoxicillin safe for this patient?" onChange={(e) => setText(e.target.value)} />
-          <button className="primary" disabled={busy || !text.trim()}>Ask</button>
-        </form>
-        <p className="muted ask-note">
-          <small>
+                      );
+                    })}
+                  </div>
+                )}
+                {m.stopped && <small className="text-body-secondary">The assistant stopped early. Try a narrower question.</small>}
+              </div>
+            ))}
+            {busy && (
+              <div className="align-self-start bg-body-secondary rounded-4 px-3 py-2 text-body-secondary">Looking it up…</div>
+            )}
+            <div ref={end} />
+          </div>
+          {error && <Alert variant="danger">{error}</Alert>}
+          <Form onSubmit={(e) => { e.preventDefault(); send(text); }}>
+            <InputGroup>
+              <Form.Control value={text} maxLength={1000} disabled={busy} aria-label="Question for the assistant"
+                placeholder="e.g. Is amoxicillin safe for this patient?" onChange={(e) => setText(e.target.value)} />
+              <Button type="submit" variant="primary" disabled={busy || !text.trim()}>Ask</Button>
+            </InputGroup>
+          </Form>
+          <Form.Text className="d-block mt-2">
             Read-only. It looks things up in this patient's record and the clinic's rules. It does not diagnose or
             prescribe, the rules are simple (allergy, pregnancy, age, a few interactions), and the doctor decides.
             Do not type the patient's name.
-          </small>
-        </p>
-      </details>
-    </section>
+          </Form.Text>
+        </Accordion.Body>
+      </Accordion.Item>
+    </Accordion>
   );
 }

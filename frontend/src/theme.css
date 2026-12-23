@@ -1,0 +1,95 @@
+/* Clinic AI brand theme: the cream / yellow / black look, laid over Bootstrap 5 by overriding its own variables.
+   No layout or component rules live here; Bootstrap and React-Bootstrap do the responsive work. */
+@import url("https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;500;600&family=DM+Sans:wght@400;500;700&display=swap");
+
+:root {
+  --ink: #111;
+  --cream: #fffef6;
+  --sand: #f6efe5;
+  --mint: #dce4dc;
+  --yellow: #fef782;
+  --sky: #80a4e9;
+  --line: #d9d6c8;
+
+  --bs-body-font-family: "DM Sans", system-ui, sans-serif;
+  --bs-body-bg: var(--cream);
+  --bs-body-bg-rgb: 255, 254, 246;
+  --bs-body-color: var(--ink);
+  --bs-tertiary-bg: var(--sand);
+  --bs-tertiary-bg-rgb: 246, 239, 229;
+  --bs-secondary-bg: var(--sand);
+  --bs-secondary-bg-rgb: 246, 239, 229;
+  --bs-border-color: var(--line);
+  --bs-secondary-bg-subtle: var(--sand);
+  --bs-secondary-text-emphasis: #3d3d3d;
+  --bs-primary: var(--ink);
+  --bs-primary-rgb: 17, 17, 17;
+  --bs-warning-rgb: 254, 247, 130;
+  --bs-link-color: var(--ink);
+  --bs-link-color-rgb: 17, 17, 17;
+  --bs-link-hover-color-rgb: 70, 70, 70;
+  --bs-border-radius: 0.75rem;
+  --bs-border-radius-sm: 0.5rem;
+  --bs-border-radius-lg: 1.25rem;
+  --bs-focus-ring-color: rgba(128, 164, 233, 0.45);
+}
+
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, .navbar-brand, .modal-title, .offcanvas-title {
+  font-family: "Crimson Pro", Georgia, serif;
+  font-weight: 500;
+}
+h4, .h4 { font-size: 1.85rem; }
+h5, .h5 { font-size: 1.45rem; }
+.navbar-brand { font-size: 1.6rem; }
+
+/* Buttons: black pills */
+.btn { --bs-btn-border-radius: 999px; --bs-btn-padding-x: 1.25rem; --bs-btn-font-weight: 500; }
+.btn-sm { --bs-btn-padding-x: 0.9rem; }
+.btn-primary {
+  --bs-btn-color: var(--cream); --bs-btn-bg: var(--ink); --bs-btn-border-color: var(--ink);
+  --bs-btn-hover-color: var(--cream); --bs-btn-hover-bg: #333; --bs-btn-hover-border-color: #333;
+  --bs-btn-active-color: var(--cream); --bs-btn-active-bg: #333; --bs-btn-active-border-color: #333;
+  --bs-btn-disabled-color: var(--cream); --bs-btn-disabled-bg: var(--ink); --bs-btn-disabled-border-color: var(--ink);
+  --bs-btn-focus-shadow-rgb: 128, 164, 233;
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--ink); --bs-btn-border-color: var(--ink);
+  --bs-btn-hover-color: var(--cream); --bs-btn-hover-bg: var(--ink); --bs-btn-hover-border-color: var(--ink);
+  --bs-btn-active-color: var(--cream); --bs-btn-active-bg: var(--ink); --bs-btn-active-border-color: var(--ink);
+  --bs-btn-disabled-color: var(--ink); --bs-btn-disabled-border-color: var(--ink);
+  --bs-btn-focus-shadow-rgb: 128, 164, 233;
+}
+.btn-outline-secondary {
+  --bs-btn-color: var(--ink); --bs-btn-border-color: #bdb9a6;
+  --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--sand); --bs-btn-hover-border-color: var(--ink);
+  --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--sand); --bs-btn-active-border-color: var(--ink);
+  --bs-btn-disabled-color: var(--ink); --bs-btn-disabled-border-color: #bdb9a6;
+}
+
+/* Forms */
+.form-control:focus, .form-select:focus { border-color: var(--sky); box-shadow: 0 0 0 0.2rem rgba(128, 164, 233, 0.35); }
+.form-check-input:focus { border-color: var(--sky); box-shadow: 0 0 0 0.2rem rgba(128, 164, 233, 0.35); }
+
+/* Cards, accordions, modals, menus: rounder, white on cream */
+.card { --bs-card-bg: #fff; --bs-card-border-radius: 1.25rem; --bs-card-inner-border-radius: calc(1.25rem - 1px); --bs-card-cap-bg: var(--sand); }
+.accordion {
+  --bs-accordion-bg: #fff; --bs-accordion-border-radius: 1.25rem; --bs-accordion-inner-border-radius: calc(1.25rem - 1px);
+  --bs-accordion-active-bg: #fff; --bs-accordion-active-color: var(--ink);
+  --bs-accordion-btn-focus-box-shadow: 0 0 0 0.2rem rgba(128, 164, 233, 0.35);
+}
+.modal { --bs-modal-bg: var(--cream); --bs-modal-border-radius: 1.5rem; --bs-modal-inner-border-radius: calc(1.5rem - 1px); }
+.offcanvas { --bs-offcanvas-bg: var(--sand); }
+.dropdown-menu { --bs-dropdown-border-radius: 1rem; --bs-dropdown-link-active-bg: var(--yellow); --bs-dropdown-link-active-color: var(--ink); }
+.list-group { --bs-list-group-active-bg: var(--yellow); --bs-list-group-active-color: var(--ink); --bs-list-group-active-border-color: var(--ink); }
+/* Accordion titles are h2 elements: keep them in the body font, not the serif heading font */
+.accordion-header { font-family: var(--bs-body-font-family); font-size: 1rem; }
+.navbar { --bs-navbar-brand-color: var(--ink); --bs-navbar-brand-hover-color: var(--ink); }
+
+/* Patient picker: separate rounded cards, the selected one in yellow */
+.patient-list { gap: 0.5rem; }
+.patient-list { --bs-list-group-action-color: var(--ink); --bs-list-group-action-hover-bg: var(--sand); --bs-list-group-action-hover-color: var(--ink); }
+.patient-list .list-group-item { border-radius: 0.95rem; border-width: 1px; }
+.patient-list .list-group-item:not(.active) { background: var(--cream); }
+.patient-list .list-group-item.active { border-color: var(--ink); }
+
+.bg-mint { background-color: var(--mint); }
