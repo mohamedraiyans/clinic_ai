@@ -31,7 +31,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pdfUrl, setPdfUrl] = useState("");
-  const [visits, setVisits] = useState<Visit[]>([]);
+  const [visits, setVisits] = useState<Visit[] | null>(null);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<"none" | "add" | "edit" | "profile" | "medicines">("none");
 
@@ -40,7 +40,7 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
   useEffect(() => { api.getPatients().then(setPatients).catch(fail); }, []);
 
   const loadHistory = (id: number) => api.getHistory(id).then(setVisits).catch(fail);
-  useEffect(() => { setVisits([]); if (patient) loadHistory(patient.id); }, [patient?.id]);
+  useEffect(() => { setVisits(null); if (patient) loadHistory(patient.id); }, [patient?.id]);
 
   const reset = () => { setQa([]); setAnswers([]); setResult(null); setItems([]); setPdfUrl(""); setError(""); };
 
@@ -158,9 +158,9 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
 
             <section className="card">
               <details>
-                <summary><b>Visit history</b> ({visits.length})</summary>
-                {visits.length === 0 && <p className="muted">No previous visits.</p>}
-                {visits.map((v) => (
+                <summary><b>Visit history</b> ({visits ? visits.length : "loading…"})</summary>
+                {visits && visits.length === 0 && <p className="muted">No previous visits.</p>}
+                {(visits ?? []).map((v) => (
                   <div key={v.id} className="visit">
                     <div className="row">
                       <span><b>{v.issued_at}</b> <small className="muted">{v.doctor}</small></span>
