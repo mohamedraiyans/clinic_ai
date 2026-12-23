@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import * as api from "./api";
 import type { AnalyzeResult, Doctor, FormularyItem, Medicine, Patient, QA, Visit } from "./api";
 import AskPanel from "./AskPanel";
+import AssignPatient from "./AssignPatient";
+import CareHistory from "./CareHistory";
 import DoctorsManager from "./DoctorsManager";
 import Login from "./Login";
 import MedicinesManager from "./MedicinesManager";
@@ -34,7 +36,8 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
   const [pdfUrl, setPdfUrl] = useState("");
   const [visits, setVisits] = useState<Visit[]>([]);
   const [search, setSearch] = useState("");
-  const [form, setForm] = useState<"none" | "add" | "edit" | "profile" | "medicines" | "doctors">("none");
+  const [form, setForm] = useState<"none" | "add" | "edit" | "profile" | "medicines" | "doctors" | "assign">("none");
+  const [mineOnly, setMineOnly] = useState(false);
 
   const fail = (e: unknown) => (e instanceof api.AuthError ? onAuthLost() : setError((e as Error).message));
 
@@ -108,7 +111,10 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
     } catch (e) { fail(e); }
   };
 
-  const shown = patients.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
+  const shown = patients.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())
+    && (!mineOnly || p.assigned_to === me.id));
+  // The server enforces this too: the owner or an admin may hand a patient over, anyone if nobody owns them.
+  const canAssign = !!patient && (me.is_admin || !patient.assigned_to || patient.assigned_to === me.id);
 
   return (
     <div className="app">
@@ -129,6 +135,10 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         <h2>Patients</h2>
         <button className="primary wide" onClick={() => setForm("add")}>+ Add patient</button>
         <input className="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="me-actions">
+          <button className={"link " + (mineOnly ? "plain" : "")} onClick={() => setMineOnly(false)}>All patients</button>
+          <button className={"link " + (mineOnly ? "" : "plain")} onClick={() => setMineOnly(true)}>My patients</button>
+        </div>
         {shown.map((p) => (
           <button key={p.id} className={"pt" + (patient?.id === p.id ? " on" : "")}
             onClick={() => { setPatient(p); setComplaint(""); reset(); }}>
@@ -152,6 +162,10 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
                 </span>
               </div>
               <div className="tags">
+                <span className="tag">
+                  Doctor: {patient.assigned_to_name ?? "nobody yet"}
+                  {canAssign && <> · <button className="link plain" onClick={() => setForm("assign")}>{patient.assigned_to ? "Change" : "Assign"}</button></>}
+                </span>
                 <span className="tag red">Allergies: {patient.allergies.join(", ") || "none"}</span>
                 <span className="tag">Conditions: {patient.conditions.join(", ") || "none"}</span>
                 <span className="tag">Current meds: {patient.current_meds.join(", ") || "none"}</span>
@@ -177,6 +191,9 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
                 ))}
               </details>
             </section>
+
+            <CareHistory key={`${patient.id}:${visits.length}:${patient.assigned_to}`} patientId={patient.id} meId={me.id}
+              onAuthLost={onAuthLost} />
 
             <AskPanel key={patient.id} patientId={patient.id} onAuthLost={onAuthLost} />
 
@@ -269,6 +286,9 @@ function Workspace({ me, onMe, onLogout, onAuthLost }: WorkspaceProps) {
         <MedicinesManager onClose={(changed) => { if (changed) reset(); setForm("none"); }} onAuthLost={onAuthLost} />
       )}
       {form === "doctors" && <DoctorsManager me={me} onClose={() => setForm("none")} onAuthLost={onAuthLost} />}
+      {form === "assign" && patient && (
+        <AssignPatient patient={patient} onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />
+      )}
       {form === "add" && <PatientForm onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />}
       {form === "edit" && patient && (
         <PatientForm patient={patient} onSaved={saved} onCancel={() => setForm("none")} onAuthLost={onAuthLost} />

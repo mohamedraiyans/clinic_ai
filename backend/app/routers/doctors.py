@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..auth import current_admin, is_env_admin
+from ..auth import current_admin, current_doctor, is_env_admin
 from ..db import get_db
 from ..models import AuditLog, Doctor
 from ..schemas import DoctorIn
@@ -24,6 +24,13 @@ def doctor_row(d: Doctor) -> dict:
 def list_doctors(db: Session = Depends(get_db), admin: Doctor = Depends(current_admin)):
     rows = db.query(Doctor).filter(Doctor.email.isnot(None)).order_by(Doctor.name).all()
     return [doctor_row(d) for d in rows]
+
+
+@router.get("/directory")
+def directory(db: Session = Depends(get_db), _: Doctor = Depends(current_doctor)):
+    """Active doctors by name, for any doctor to pick from when handing over a patient. No emails."""
+    rows = db.query(Doctor).filter(Doctor.email.isnot(None), Doctor.archived_at.is_(None)).order_by(Doctor.name).all()
+    return [{"id": d.id, "name": d.name, "clinic": d.clinic} for d in rows]
 
 
 @router.post("")

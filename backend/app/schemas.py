@@ -27,6 +27,10 @@ class DoctorIn(BaseModel):
         return v.strip()
 
 
+class AssignIn(BaseModel):
+    doctor_id: int
+
+
 class PatientIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     age: int = Field(ge=0, le=130)
